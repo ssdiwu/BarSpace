@@ -2,7 +2,7 @@
 
 [BarSpace](../README.md) · [简体中文](GETTING_STARTED-zh.md)
 
-On macOS 26 and later, Daily uses native Regular glass. When the island expands, its edges curve around the notch and its header fades into the background. Choose **Settings → General → Panel and Dynamic Island opacity** to adjust the panel and expanded island backgrounds from 70% to 100%. At 100%, the system effect is unchanged. Reduce Transparency takes priority.
+On macOS 26 and later, Daily uses native Regular glass. When the island expands, its edges curve around the notch and its header fades into the background. Go to **Settings → General → Panel and Dynamic Island opacity** to adjust the backgrounds of menu bar panels and the expanded island from 30% to 100%. The default of 100% preserves the system effect. The slider leaves text, charts and buttons unchanged. Reduce Transparency disables the slider without changing your saved setting.
 
 On a notched display, open **Settings → Dynamic Island → When Expanded → Notch fade**. Choose how far the fade extends into the top of the cards. Use 3 pt (the default) for a lighter edge, 6 pt for a softer transition, or 4 or 5 pt in between. Reduce Transparency keeps your choice but uses a solid background.
 

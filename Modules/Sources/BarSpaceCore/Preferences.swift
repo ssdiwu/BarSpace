@@ -13,7 +13,7 @@ public enum NetworkWidth: String, Codable, CaseIterable, Sendable {
 public struct Preferences: Codable, Equatable, Sendable {
     public var appearance = Appearance.system
     /// Percentage of the native Regular glass material, never of the panel's contents.
-    public static let panelOpacityRange = 70...100
+    public static let panelOpacityRange = 30...100
     public var panelOpacity = Self.panelOpacityRange.upperBound
     /// How far the notch fade reaches into the cards, in logical points.
     /// Keep it top-level so older v1 readers preserve it on save.

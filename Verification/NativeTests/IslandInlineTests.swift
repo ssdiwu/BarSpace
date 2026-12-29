@@ -262,8 +262,10 @@ import Testing
                 ($0.accessibilityLabel?() == title || $0.accessibilityTitle?() == title)
             }
         }
-        for value in [100, 70] {
+        for value in [100, 70, 30] {
+            if state.phase == .resting { state.phase = .open }
             model.change { $0.panelOpacity = value }
+            #expect(model.prefs.panelOpacity == value)
             try await Task.sleep(for: .milliseconds(100))
             view.layoutSubtreeIfNeeded()
             let image = try #require(view.bitmapImageRepForCachingDisplay(in: bounds))

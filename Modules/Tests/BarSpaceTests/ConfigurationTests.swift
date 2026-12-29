@@ -29,14 +29,23 @@ struct ConfigurationTests {
     }
 
     @Test func nativePanelOpacityRoundTripsAndClampsOnRead() throws {
-        for (raw, expected) in [(-1, 70), (70, 70), (78, 78), (80, 80), (100, 100), (101, 100)] {
+        #expect(Preferences.panelOpacityRange == 30...100)
+        #expect(Preferences().panelOpacity == 100)
+        for (raw, expected) in [(-1, 30), (29, 30), (30, 30), (31, 31), (69, 69),
+                                (70, 70), (78, 78), (80, 80), (100, 100), (101, 100)] {
             let data = Data(#"{"version":1,"preferences":{"panelOpacity":\#(raw)}}"#.utf8)
             let decoded = try PreferencesFile.decode(data)
             #expect(decoded.panelOpacity == expected)
             #expect(try PreferencesFile.decode(PreferencesFile(decoded).data()) == decoded)
+            var edited = Preferences()
+            edited.panelOpacity = raw
+            edited.normalize()
+            #expect(edited == decoded)
         }
-        let malformed = Data(#"{"version":1,"preferences":{"panelOpacity":"80"}}"#.utf8)
-        #expect(throws: (any Error).self) { try PreferencesFile.decode(malformed) }
+        for bad in [#""80""#, "null", "true", "30.5", "[]", "{}"] {
+            let malformed = Data(#"{"version":1,"preferences":{"panelOpacity":\#(bad)}}"#.utf8)
+            #expect(throws: (any Error).self) { try PreferencesFile.decode(malformed) }
+        }
     }
 
     @Test func notchFadeDepthDefaultsAndRoundTripsAtTopLevel() throws {
@@ -324,7 +333,9 @@ struct PreferencesCompatibilityTests {
             #expect(!profile.isEnabled(.wechat) && profile.clipboardRecording == nil)
             #expect(profile.line(.network).unit == .compact)
             #expect(profile.awakeMinutes == 0 && profile.awakeMode == .system)
+            #expect(profile.panelOpacity == 100)
             try repo.backupForUpdate()
+            profile.panelOpacity = 30
             profile.island.left = IslandContent(.network, field: .download)
             profile.island.right = IslandContent(.battery, field: .level)
             profile.clipboardRecording = false

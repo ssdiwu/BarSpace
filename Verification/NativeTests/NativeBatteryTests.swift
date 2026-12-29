@@ -514,6 +514,14 @@ import BarSpaceCore
         try await Task.sleep(for: .milliseconds(100))
         #expect(abs(glass.alphaValue - 0.70) < 0.001)
         #expect(root.battery.alphaValue == 1)
+        model.change { $0.panelOpacity = 30 }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while abs(glass.alphaValue - 0.30) >= 0.001, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(panel.contentView === root)
+        #expect(abs(glass.alphaValue - 0.30) < 0.001)
+        #expect(root.battery.alphaValue == 1)
         model.setBatteryPreview(sample, history: History(), busy: true)
         try await Task.sleep(for: .milliseconds(100))
         #expect(panel.contentView === root)
