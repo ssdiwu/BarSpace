@@ -3,11 +3,27 @@ import AppKit
 import BarSpaceCore
 import Observation
 
-/// Only route focus styling for this window. Leave the normal key-view loop
-/// and accessibility focus intact, including the first sidebar button.
+/// Window-local focus and edits survive recreation of the settings content.
+/// Leave the normal key-view loop and accessibility focus intact.
 @MainActor @Observable final class SettingsNavigation {
     private(set) var usingKeyboard = false
     var presenting = true
+
+    var resetRequested = false
+    var recoverRequested = false
+    var query = ""
+    var filter = PluginFilter.all
+    var candidate: PluginCandidate?
+    @ObservationIgnored fileprivate var afterImport: (() -> Void)?
+    var preparing = false {
+        didSet {
+            guard oldValue && !preparing else { return }
+            afterImport?()
+            afterImport = nil
+        }
+    }
+    var zoom = 1.0
+    var draft: PairDraft?
 
     func update(_ type: NSEvent.EventType, keyCode: UInt16? = nil) {
         switch type {
@@ -31,24 +47,39 @@ import Observation
     let model: AppModel
     let permissionDrag = PermissionDragPanel()
     private var window: SettingsWindow?
+    private var detachedPairs: [Pair]?
     init(_ model: AppModel) { self.model = model }
 
     func open() {
+        let target = prepare()
+        NSApp.activate()
+        target.makeKeyAndOrderFront(nil)
+    }
+
+    func prepare() -> NSWindow {
         let target = window ?? makeWindow()
         window = target
+        target.navigation.afterImport = nil
         target.navigation.presenting = true
+        if !(target.contentView is NSHostingView<SettingsRoot>) {
+            if let detachedPairs, detachedPairs != model.prefs.pairs { target.navigation.draft = nil }
+            self.detachedPairs = nil
+            let view = NSHostingView(rootView: SettingsRoot(model: model, navigation: target.navigation))
+            view.sizingOptions = []
+            target.contentView = view
+        }
         if target.isMiniaturized { target.deminiaturize(nil) }
         if !target.isVisible && !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(target.frame) }) {
             target.center()
         }
-        NSApp.activate()
-        target.makeKeyAndOrderFront(nil)
+        return target
     }
 
     func hide() {
         permissionDrag.dismiss()
         window?.navigation.presenting = false
         window?.orderOut(nil)
+        scheduleUnmount()
         model.flush()
     }
 
@@ -74,9 +105,6 @@ import Observation
         target.isMovableByWindowBackground = false
         target.isReleasedWhenClosed = false
         target.contentMinSize = NSSize(width: 768, height: 536)
-        let view = NSHostingView(rootView: SettingsRoot(model: model, navigation: target.navigation))
-        view.sizingOptions = []
-        target.contentView = view
         target.center()
         if !model.testing { target.setFrameAutosaveName("BarSpaceSettings") }
         return target
@@ -92,7 +120,26 @@ import Observation
         permissionDrag.dismiss()
         model.settingsOrigin = nil
         model.settingsBack = nil
+        scheduleUnmount()
         model.flush()
+    }
+
+    private func scheduleUnmount() {
+        // The close notification arrives before AppKit has ordered the window out.
+        Task { @MainActor [weak self] in
+            guard let self, let window = self.window, !window.isVisible, !window.isMiniaturized,
+                  !window.navigation.presenting, window.contentView is NSHostingView<SettingsRoot> else { return }
+            if window.navigation.preparing {
+                // The import finishes after the close event. Keep its bindings
+                // alive until it either offers a candidate or reports failure.
+                window.navigation.afterImport = { [weak self] in self?.scheduleUnmount() }
+                return
+            }
+            guard window.attachedSheet == nil, window.navigation.candidate == nil,
+                  !window.navigation.resetRequested, !window.navigation.recoverRequested else { return }
+            self.detachedPairs = self.model.prefs.pairs
+            window.contentView = nil
+        }
     }
 }
 
@@ -137,18 +184,8 @@ private struct SidebarMaterial: NSViewRepresentable {
 
 struct SettingsRoot: View {
     @Bindable var model: AppModel
-    var navigation = SettingsNavigation()
-    @State private var resetRequested = false
-    @State private var recoverRequested = false
-    @State private var query = ""
-    @State private var filter = PluginFilter.all
-    @State private var candidate: PluginCandidate?
-    @State private var preparing = false
+    @Bindable var navigation = SettingsNavigation()
     @State private var hovered: SettingsPage?
-    // Keep editor state outside the live pages so hiding the window does not
-    // discard a partially configured pair or reset the user's zoom.
-    @State private var zoom = 1.0
-    @State private var draft: PairDraft?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -159,7 +196,7 @@ struct SettingsRoot: View {
                 if model.recoveryRequired {
                     HStack {
                         Hint(L10n.text("Settings.window.unreadable"), icon: "exclamationmark.triangle", warning: true)
-                        Button(L10n.text("Settings.window.backupPrompt")) { recoverRequested = true }
+                        Button(L10n.text("Settings.window.backupPrompt")) { navigation.recoverRequested = true }
                     }.padding(.horizontal, 23).padding(.bottom, 12)
                 }
                 if let error = model.errorMessage {
@@ -171,10 +208,10 @@ struct SettingsRoot: View {
                 Group {
                     if navigation.presenting {
                         switch model.page {
-                        case .menu: MenuSettings(model: model, zoom: $zoom, draft: $draft)
+                        case .menu: MenuSettings(model: model, zoom: $navigation.zoom, draft: $navigation.draft)
                         case .plugins:
-                            PluginList(model: model, query: $query, filter: $filter,
-                                       candidate: $candidate, preparing: $preparing)
+                            PluginList(model: model, query: $navigation.query, filter: $navigation.filter,
+                                       candidate: $navigation.candidate, preparing: $navigation.preparing)
                         case .plugin(let id): SettingsScroll { PluginDetail(model: model, id: id) }.id(id)
                         case .general: SettingsScroll { GeneralSettings(model: model) }
                         case .island: SettingsScroll { IslandSettings(model: model) }
@@ -189,16 +226,16 @@ struct SettingsRoot: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .onChange(of: model.page, initial: true) {
-            if model.page != .menu { zoom = 1; draft = nil }
+            if model.page != .menu { navigation.zoom = 1; navigation.draft = nil }
             model.refreshStatus()
             if model.page == .plugin(.wechat) { model.sharing.maintain() }
         }
-        .onChange(of: model.prefs.pairs) { draft = nil }
-        .alert(L10n.text("Settings.window.resetTitle"), isPresented: $resetRequested) {
+        .onChange(of: model.prefs.pairs) { navigation.draft = nil }
+        .alert(L10n.text("Settings.window.resetTitle"), isPresented: $navigation.resetRequested) {
             Button(L10n.text("Settings.cancel"), role: .cancel) {}
             Button(L10n.text("Settings.window.reset"), role: .destructive) { model.change { $0.resetMenu() }; model.editMetric = .cpu }
         } message: { Text(L10n.text("Settings.window.resetNote")) }
-        .alert(L10n.text("Settings.window.backupTitle"), isPresented: $recoverRequested) {
+        .alert(L10n.text("Settings.window.backupTitle"), isPresented: $navigation.recoverRequested) {
             Button(L10n.text("Settings.cancel"), role: .cancel) {}
             Button(L10n.text("Settings.window.backup")) { model.recover() }
         } message: { Text(L10n.format("Settings.window.backupNote", L10n.text("App.name"))) }
@@ -279,16 +316,16 @@ struct SettingsRoot: View {
                 }.controlSize(.small)
             }
             if model.page == .menu {
-                Button(L10n.text("Settings.window.resetPrompt")) { resetRequested = true }.controlSize(.small)
+                Button(L10n.text("Settings.window.resetPrompt")) { navigation.resetRequested = true }.controlSize(.small)
             } else if model.page == .island {
                 Toggle(L10n.text("Settings.window.enableIsland"), isOn: model.binding(\.island.enabled))
                     .toggleStyle(.switch).controlSize(.small)
             } else if model.page == .plugins {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField(L10n.text("Settings.window.search"), text: $query).textFieldStyle(.plain)
-                    if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    TextField(L10n.text("Settings.window.search"), text: $navigation.query).textFieldStyle(.plain)
+                    if !navigation.query.isEmpty {
+                        Button { navigation.query = "" } label: { Image(systemName: "xmark.circle.fill") }
                             .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(L10n.text("Settings.window.clearSearch"))
                     }
                 }

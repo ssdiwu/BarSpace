@@ -7,6 +7,11 @@ mkdir -p .build/log
 /usr/bin/swift test --package-path Modules --scratch-path "$PWD/.build/Modules" \
   --jobs "${BARSPACE_JOBS:-3}" 2>&1 | tee .build/log/modules.log
 grep -Eq 'Test run with [1-9][0-9]* tests?.*passed' .build/log/modules.log
+bridge=Modules/Sources/BarSpaceBridge
+/usr/bin/xcrun clang -fobjc-arc -Wall -Werror -I"$bridge/include" -I"$bridge" \
+    -framework Foundation -framework IOKit -framework SystemConfiguration \
+    Verification/NetworkIndexTests.m -o .build/NetworkIndexTests
+.build/NetworkIndexTests
 /usr/bin/python3 -B Verification/test_stage.py
 /usr/bin/python3 -B Verification/test_signing.py
 /usr/bin/python3 -B Verification/test_build_number.py

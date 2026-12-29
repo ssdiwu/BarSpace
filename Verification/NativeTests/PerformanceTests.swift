@@ -124,6 +124,121 @@ import BarSpaceCore
         #expect(!window.isVisible)
     }
 
+    @Test func settingsReleasesTheTreeButKeepsEdits() async throws {
+        _ = NSApplication.shared
+        let model = AppModel()
+        try #require(model.testing)
+        let controller = SettingsController(model)
+        model.page = .menu
+        let window = controller.prepare()
+        defer { window.close(); model.stop() }
+        let frame = window.frame
+        weak var original: NSView?
+        let navigation: SettingsNavigation
+        do {
+            let content = try #require(window.contentView as? NSHostingView<SettingsRoot>)
+            original = content
+            navigation = content.rootView.navigation
+            navigation.query = "probe"
+            navigation.filter = .disabled
+            navigation.zoom = 2
+            var draft = PairDraft(first: .network)
+            var line = LineStyle(id: .network)
+            line.mark = .words
+            line.field = .upload
+            draft.lines[.network] = line
+            navigation.draft = draft
+            content.layoutSubtreeIfNeeded()
+        }
+        controller.hide()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(window.contentView == nil)
+        #expect(original == nil)
+        #expect(controller.prepare() === window)
+        let restored = try #require(window.contentView as? NSHostingView<SettingsRoot>)
+        restored.layoutSubtreeIfNeeded()
+        #expect(restored.rootView.navigation === navigation)
+        #expect(navigation.presenting && navigation.zoom == 2)
+        #expect(navigation.query == "probe" && navigation.filter == .disabled)
+        #expect(navigation.draft?.top == .network)
+        #expect(navigation.draft?.lines[.network]?.mark == .words)
+        #expect(navigation.draft?.lines[.network]?.field == .upload)
+        #expect(window.frame == frame)
+
+        controller.hide()
+        _ = controller.prepare()
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(window.contentView === restored)
+        navigation.preparing = true
+        controller.hide()
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(window.contentView === restored)
+        // Failure finishes the import without another close notification.
+        navigation.preparing = false
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(window.contentView == nil)
+        _ = controller.prepare()
+
+        // A successful import still needs a user decision on the next open.
+        let fixture = LocalPlugin(manifest: .init(apiVersion: 1, id: "example.deferred", name: "Clock", author: "Test",
+            version: "1.0.0", entry: "index.js", locations: ["menu"], permissions: []),
+            source: "function render(){ return 'ok' }")
+        navigation.preparing = true
+        controller.hide()
+        try await Task.sleep(for: .milliseconds(60))
+        navigation.candidate = PluginCandidate(plugin: fixture, folder: URL(fileURLWithPath: "/fixture"), replacing: nil)
+        navigation.preparing = false
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(window.contentView != nil)
+        _ = controller.prepare()
+        #expect(navigation.candidate?.id == "example.deferred")
+        #expect(model.community.installed.isEmpty)
+        navigation.candidate = nil
+        controller.hide()
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(window.contentView == nil)
+        model.change { $0.pairs = [] }
+        _ = controller.prepare()
+        #expect(navigation.draft == nil)
+        #expect(navigation.query == "probe")
+    }
+
+    @Test func sparkRefreshFollowsValuesAndConnections() throws {
+        var prefs = Preferences()
+        prefs.pairs = []
+        for id in PluginID.metrics { prefs.show(id, at: .menu, id == .disk) }
+        prefs.singles[.disk]?.mark = .sparkline
+        prefs.singles[.disk]?.hideText = true
+        var snapshot = Readings()
+        var history = History()
+        var art = BarDrawing(prefs, snapshot, history)
+        func append(_ t: Double, _ value: Double?) -> Bool {
+            snapshot[.diskRead] = value
+            history.add(snapshot, at: t, enabled: [.disk])
+            return art.refresh(snapshot, history)
+        }
+        // No segment yet, so the unavailable mark stays unchanged.
+        #expect(!append(1, 0))
+        #expect(append(2, 0))
+        for t in 3...22 { #expect(append(Double(t), 0)) }
+        let flat = try #require(art.image().tiffRepresentation)
+        #expect(!append(23, 0))
+        #expect(!append(24.1, 0))
+        #expect(art.image().tiffRepresentation == flat)
+        #expect(art.history[.diskRead].last?.time == 24.1)
+        #expect(append(27, 0))
+        #expect(append(28, 0))
+        #expect(art.image().tiffRepresentation != flat)
+        #expect(append(29, 0)) // the same gap advances by one slot
+        #expect(append(30, 1000))
+        #expect(append(31, nil))
+        #expect(!append(32, nil))
+        #expect(!append(33, 0))
+        #expect(append(34, 0))
+        #expect(append(41, nil))
+        #expect(!append(42, 0))
+    }
+
     @Test func skipOnlyUnchangedMenuPixels() throws {
         var prefs = Preferences()
         prefs.pairs = []

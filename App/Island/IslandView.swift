@@ -149,6 +149,9 @@ enum IslandMetricLayout {
 }
 
 struct IslandView: View {
+    static let compactNotchRadius: CGFloat = 12
+    static var expandLabel: String { L10n.format("UI.island.expand", L10n.text("App.name")) }
+
     let model: AppModel
     let state: IslandPresentation
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -157,7 +160,7 @@ struct IslandView: View {
         if let geometry = state.geometry {
             let expanded = state.phase.isOpen
             let contentOffset: CGFloat = state.visible ? 0 : -5
-            let radius: CGFloat = expanded ? 22 : geometry.notched ? 12 : 10
+            let radius: CGFloat = expanded ? 22 : geometry.notched ? Self.compactNotchRadius : 10
             let shape = UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius,
                                                 style: .continuous)
             ZStack(alignment: .top) {
@@ -220,7 +223,7 @@ struct IslandView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).accessibilityLabel(L10n.format("UI.island.expand", L10n.text("App.name")))
+                    .buttonStyle(.plain).accessibilityLabel(Self.expandLabel)
                 }
             }
             .foregroundStyle(.white).environment(\.colorScheme, .dark)

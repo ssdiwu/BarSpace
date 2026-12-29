@@ -1,6 +1,7 @@
 #import "BarSpaceBridge.h"
 #import <IOKit/IOKitLib.h>
 #import <SystemConfiguration/SystemConfiguration.h>
+#import <limits.h>
 #import <mach/mach.h>
 #import <mach/host_info.h>
 #import <net/if.h>
@@ -60,10 +61,26 @@ NSArray<NSString *> *BSPhysicalInterfaces(void) {
     return ids.array;
 }
 
+// Treat a previous index only as a hint. Confirm the live name in the
+// kernel on every sample. A replacement, mismatch or failed lookup goes
+// through the original name lookup, which returns zero for a vanished link.
+static unsigned int linkIndex(const char *name, unsigned int previous) {
+    if (previous > 0 && previous <= INT_MAX) {
+        int mib[] = { CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, (int)previous, IFDATA_GENERAL };
+        struct ifmibdata current = {};
+        size_t size = sizeof(current);
+        if (sysctl(mib, 6, &current, &size, NULL, 0) == 0 && size == sizeof(current) &&
+            strncmp(name, current.ifmd_name, IFNAMSIZ) == 0) return previous;
+    }
+    return if_nametoindex(name);
+}
+
 // Obtain the full name and 64-bit counters in one local interface table. The
 // route-list API on the target Mac rounded counters to KiB and truncated to
 // 32 bits, producing a periodic false reset. Do not mix counter sources.
-NSDictionary<NSString *, NSArray<NSNumber *> *> *BSNetworkBytes(void) {
+static NSDictionary<NSString *, NSArray<NSNumber *> *> *networkBytes(
+    NSDictionary<NSString *, NSNumber *> *previousIndices, BOOL mayRetry
+) {
     int mib[] = { CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFALLDATA, 0, IFDATA_GENERAL };
     const size_t stride = sizeof(struct ifmibdata);
     size_t size = 0;
@@ -74,18 +91,38 @@ NSDictionary<NSString *, NSArray<NSNumber *> *> *BSNetworkBytes(void) {
         size > storage.length || !size || size % stride) return nil;
     const struct ifmibdata *entries = storage.bytes;
     NSMutableDictionary *counters = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSNumber *> *retry = nil;
     for (size_t i = 0; i < size / stride; i++) {
         const struct ifmibdata *entry = &entries[i];
-        if (!(entry->ifmd_flags & IFF_UP) || !(entry->ifmd_flags & IFF_RUNNING)) continue;
+        if (!(entry->ifmd_flags & IFF_UP) || !(entry->ifmd_flags & IFF_RUNNING) ||
+            (entry->ifmd_flags & IFF_LOOPBACK) || entry->ifmd_name[0] != 'e' || entry->ifmd_name[1] != 'n') continue;
         size_t count = strnlen(entry->ifmd_name, sizeof entry->ifmd_name);
         if (!count || count == sizeof entry->ifmd_name) continue;
         NSString *name = [[NSString alloc] initWithBytes:entry->ifmd_name length:count encoding:NSUTF8StringEncoding];
-        if ([name hasPrefix:@"en"] && !(entry->ifmd_flags & IFF_LOOPBACK)) {
-            unsigned int index = if_nametoindex(entry->ifmd_name);
-            if (index) counters[name] = @[@(entry->ifmd_data.ifi_obytes), @(entry->ifmd_data.ifi_ibytes), @(index)];
+        if (!name) continue;
+        unsigned int previous = previousIndices[name].unsignedIntValue;
+        unsigned int index = linkIndex(entry->ifmd_name, previous);
+        if (!index) continue;
+        // A link can be replaced between reading the table and resolving its
+        // index. Read a fresh table once for a new identity. If it changes
+        // again, leave that link out rather than attribute bytes to it.
+        if (index != previous) {
+            if (!mayRetry) continue;
+            if (!retry) retry = [previousIndices mutableCopy];
+            retry[name] = @(index);
+            continue;
         }
+        counters[name] = @[@(entry->ifmd_data.ifi_obytes), @(entry->ifmd_data.ifi_ibytes), @(index)];
     }
-    return counters;
+    if (!retry) return counters;
+    // If the retry failed, the original table still contains a valid
+    // sample for every unchanged link. Never mix two tables in one frame.
+    NSDictionary *confirmed = networkBytes(retry, NO);
+    return confirmed ?: (counters.count ? counters : nil);
+}
+
+NSDictionary<NSString *, NSArray<NSNumber *> *> *BSNetworkBytes(NSDictionary<NSString *, NSNumber *> *previousIndices) {
+    return networkBytes(previousIndices, YES);
 }
 
 NSDictionary<NSString *, NSArray<NSNumber *> *> *BSDriveBytes(void) {

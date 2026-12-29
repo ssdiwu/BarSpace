@@ -9,7 +9,7 @@ public actor SystemSampler {
     private var network = CounterSampler()
     private var sensors: BSReadOnlySensors?
     private var interfaces = Set<String>()
-    private var linkIndices = [String: UInt32]()
+    private var linkIndices = [String: NSNumber]()
     private var interfaceStamp: TimeInterval?
     private var networkStarted: Date?
     private var sampledAt: TimeInterval?
@@ -47,6 +47,7 @@ public actor SystemSampler {
         menuCharge = MenuChargeTrend()
         sampledAt = nil
         interfaceStamp = nil
+        linkIndices.removeAll()
         chargeStamp = nil
         lastCPU = nil
         volume = nil
@@ -71,7 +72,7 @@ public actor SystemSampler {
         if !enabled.contains(.cpu) { processor = CPUSampler(); lastCPU = nil }
         if !enabled.contains(.disk) { volume = nil; disk.endSession() }
         if !enabled.contains(.network) {
-            interfaces = []; interfaceStamp = nil
+            interfaces = []; interfaceStamp = nil; linkIndices.removeAll()
             network.endSession(); networkStarted = nil
         }
         if !enabled.contains(.battery) {
@@ -186,10 +187,10 @@ public actor SystemSampler {
     }
 
     private func networkFrame() -> (sample: NetworkSample, names: [String]) {
-        let fields = BSNetworkBytes() ?? [:]
+        let fields = BSNetworkBytes(linkIndices) ?? [:]
         let date = Date(), now = ProcessInfo.processInfo.systemUptime
         let continuous = Double(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1_000_000_000
-        let indices = fields.compactMapValues { $0.count == 3 ? $0[2].uint32Value : nil }
+        let indices = fields.compactMapValues { $0.count == 3 ? $0[2] : nil }
         if indices != linkIndices || now - (interfaceStamp ?? -.infinity) >= 30 {
             interfaces = Set(BSPhysicalInterfaces())
             linkIndices = indices

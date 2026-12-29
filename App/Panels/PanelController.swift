@@ -39,14 +39,19 @@ private final class DetailPanel: NSPanel {
     /// Construct, measure and place the content before presenting it or acquiring
     /// any input monitors. This step can also be inspected completely offscreen.
     func prepare(_ route: PanelRoute, anchor: MenuAnchor) -> NSPanel {
+        // Release AppKit's temporary layout objects before rendering the
+        // first visible frame. Keep the assembled panel owned by the controller.
+        autoreleasepool { assemble(route, anchor: anchor) }
+    }
+
+    private func assemble(_ route: PanelRoute, anchor: MenuAnchor) -> NSPanel {
         let panel = window ?? makePanel()
         window = panel
         origin = anchor
         model.panel = route
         panel.title = L10n.format("UI.window.title", L10n.text("App.name"), route.title)
         if #available(macOS 26, *), route == .detail(.battery),
-           let native = NativeBatteryRoot(model: model),
-           fits(native.panelHeight, at: anchor) {
+           let native = NativeBatteryRoot(model: model, fits: { fits($0, at: anchor) }) {
             native.useStandardPanel = { [weak self, weak native] in
                 guard let self, let native, let window = self.window,
                       window.contentView === native, self.model.panel == route else { return }

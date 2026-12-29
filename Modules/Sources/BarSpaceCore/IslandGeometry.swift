@@ -4,6 +4,9 @@ import CoreGraphics
 /// All coordinates are logical screen points. The camera stays inside the
 /// centre exclusion area even when only one side has a reading.
 public struct IslandGeometry: Sendable, Equatable {
+    /// Space below the last row when the island finishes expanding.
+    public static let expandedBottomInset: CGFloat = 5
+
     public let screen: CGRect
     public let exclusion: CGRect
     public let notched: Bool
@@ -50,7 +53,7 @@ public struct IslandGeometry: Sendable, Equatable {
         // layout and notice widths independent of the expanded camera surface.
         let room = hasCamera ? min(476, max(402, safeWidth + 232)) : 346
         let width = min(screen.width - 12, room)
-        let height = head + (showMetrics ? 86 : 0) + (showActions ? 46 : 0) + 5
+        let height = head + (showMetrics ? 86 : 0) + (showActions ? 46 : 0) + Self.expandedBottomInset
         expanded = CGRect(x: (middle - width / 2).rounded(), y: top - height,
                           width: width, height: height)
         let messageWidth = min(420, width, max(254, safeWidth + 71))

@@ -16,7 +16,7 @@ typedef struct {
 FOUNDATION_EXPORT BSProcessorTicks BSHostTicks(void);
 FOUNDATION_EXPORT BSMemoryInfo BSHostMemory(void);
 FOUNDATION_EXPORT NSArray<NSString *> *BSPhysicalInterfaces(void);
-FOUNDATION_EXPORT NSDictionary<NSString *, NSArray<NSNumber *> *> * _Nullable BSNetworkBytes(void);
+FOUNDATION_EXPORT NSDictionary<NSString *, NSArray<NSNumber *> *> * _Nullable BSNetworkBytes(NSDictionary<NSString *, NSNumber *> *previousIndices);
 FOUNDATION_EXPORT NSDictionary<NSString *, NSArray<NSNumber *> *> * _Nullable BSDriveBytes(void);
 FOUNDATION_EXPORT NSDictionary<NSString *, NSNumber *> * _Nullable BSBatterySample(void);
 

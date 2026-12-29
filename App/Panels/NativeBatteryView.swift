@@ -250,12 +250,30 @@ import BarSpaceCore
         return titleTips[tag] ?? ""
     }
 
+    // Resolve colors at draw time so geometry can be reused across destinations.
+    private struct RunKey: Hashable {
+        let text: String
+        let font: NSFont
+    }
+    private struct Run {
+        let line: CTLine
+        let width: CGFloat
+    }
+    private var runs = [RunKey: Run]()
+    private func run(_ s: String, font: NSFont) -> Run {
+        let key = RunKey(text: s, font: font)
+        if let cached = runs[key] { return cached }
+        let line = CTLineCreateWithAttributedString(
+            NSAttributedString(string: s, attributes: [
+                .font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true
+            ]))
+        let measured = Run(line: line, width: CTLineGetTypographicBounds(line, nil, nil, nil))
+        if runs.count >= 64 { runs.removeAll(keepingCapacity: true) }
+        runs[key] = measured
+        return measured
+    }
     private func width(_ s: String, _ size: CGFloat) -> CGFloat {
-        ceil(
-            CTLineGetTypographicBounds(
-                CTLineCreateWithAttributedString(
-                    NSAttributedString(string: s, attributes: [.font: NSFont.systemFont(ofSize: size)])), nil, nil, nil)
-        )
+        s.isEmpty ? 0 : ceil(run(s, font: font(size, .regular)).width)
     }
 
     private struct FontKey: Hashable {
@@ -291,61 +309,65 @@ import BarSpaceCore
     ) {
         guard w > 0, !s.isEmpty, let c = NSGraphicsContext.current?.cgContext else { return }
         var font = font(size, weight, rounded: rounded, digits: digits)
-        func line(_ font: NSFont) -> CTLine {
-            CTLineCreateWithAttributedString(
-                NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color]))
+        var row = run(s, font: font)
+        if row.width > w {
+            font = NSFont(descriptor: font.fontDescriptor, size: max(size * 0.62, size * w / row.width)) ?? font
+            row = run(s, font: font)
         }
-        var row = line(font)
-        var width = CTLineGetTypographicBounds(row, nil, nil, nil)
-        if width > w {
-            font = NSFont(descriptor: font.fontDescriptor, size: max(size * 0.62, size * w / width)) ?? font
-            row = line(font)
-            width = CTLineGetTypographicBounds(row, nil, nil, nil)
+        if row.width > w {
+            let ellipsis = run("…", font: font)
+            guard let shortened = CTLineCreateTruncatedLine(row.line, w, .end, ellipsis.line) else { return }
+            row = Run(line: shortened, width: CTLineGetTypographicBounds(shortened, nil, nil, nil))
         }
-        if width > w {
-            let ellipsis = CTLineCreateWithAttributedString(
-                NSAttributedString(string: "…", attributes: [.font: font, .foregroundColor: color]))
-            guard let shortened = CTLineCreateTruncatedLine(row, w, .end, ellipsis) else { return }
-            row = shortened
-            width = CTLineGetTypographicBounds(row, nil, nil, nil)
-        }
+        let width = row.width
         let dx = align == .left ? 0 : (align == .right ? 1 : 0.5) * max(0, w - width)
         c.saveGState()
         c.translateBy(x: x + dx, y: y + (font.ascender + font.descender) / 2)
         c.scaleBy(x: 1, y: -1)
         c.textMatrix = .identity
         c.textPosition = .zero
-        CTLineDraw(row, c)
+        c.setFillColor(color.cgColor)
+        CTLineDraw(row.line, c)
         c.restoreGState()
     }
 
+    // Store the mask, never the tint. Multiple states of the same control
+    // can use the same symbol until the backing or appearance changes.
+    private struct Symbol: Hashable {
+        let name: String
+        let size: CGFloat
+    }
+    private var masks = [Symbol: (image: CGImage, size: CGSize)]()
     private func icon(_ name: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ color: NSColor) {
-        autoreleasepool {
-            let config = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
-            guard
-                let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(
-                    config)
-            else {
-                renderFailed?()
-                return
+        guard let c = NSGraphicsContext.current?.cgContext else { return }
+        let key = Symbol(name: name, size: size)
+        if masks[key] == nil {
+            autoreleasepool {
+                let config = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
+                guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                    .withSymbolConfiguration(config) else {
+                    renderFailed?()
+                    return
+                }
+                let s = image.size
+                var rect = CGRect(x: x - s.width / 2, y: y - s.height / 2, width: s.width, height: s.height)
+                guard let bitmap = image.cgImage(forProposedRect: &rect, context: NSGraphicsContext.current, hints: nil)
+                else {
+                    renderFailed?()
+                    return
+                }
+                masks[key] = (bitmap, s)
             }
-            let s = image.size
-            var rect = CGRect(x: x - s.width / 2, y: y - s.height / 2, width: s.width, height: s.height)
-            guard let bitmap = image.cgImage(forProposedRect: &rect, context: NSGraphicsContext.current, hints: nil)
-            else {
-                renderFailed?()
-                return
-            }
-            guard let c = NSGraphicsContext.current?.cgContext else { return }
-            c.saveGState()
-            c.translateBy(x: x - s.width / 2, y: y + s.height / 2)
-            c.scaleBy(x: 1, y: -1)
-            let area = CGRect(origin: .zero, size: s)
-            c.clip(to: area, mask: bitmap)
-            c.setFillColor(color.cgColor)
-            c.fill(area)
-            c.restoreGState()
         }
+        guard let mask = masks[key] else { return }
+        c.saveGState()
+        c.translateBy(x: x - mask.size.width / 2, y: y + mask.size.height / 2)
+        c.scaleBy(x: 1, y: -1)
+        let area = CGRect(origin: .zero, size: mask.size)
+        c.clip(to: area, mask: mask.image)
+        c.setFillColor(color.cgColor)
+        c.fill(area)
+        c.restoreGState()
     }
 
     private func pill(_ rect: CGRect, _ radius: CGFloat, _ color: NSColor) {
@@ -364,15 +386,24 @@ import BarSpaceCore
         let busy: Bool
         let tint: NSAppearance
         let backing: CGFloat
+        let space: NSColorSpace?
         let focused: Bool
         let control: Control?
     }
     private var previous: Mode?
+    private let lower = CALayer()
     private let transient = CALayer()
     private var baseOnly = false
     override var wantsUpdateLayer: Bool { true }
 
     func invalidateAppearance() {
+        // Resolve fonts again, but keep bounded, uncolored runs. A different
+        // font descriptor cannot hit an old run because the font is in the key.
+        masks.removeAll()
+        fonts.removeAll()
+        invalidateImages()
+    }
+    private func invalidateImages() {
         previous = nil
         times.removeAll()
         powers.removeAll()
@@ -383,28 +414,53 @@ import BarSpaceCore
     }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        invalidateAppearance()
+        // Text runs take their fill from the drawing context. A theme switch
+        // keeps their metrics while symbols and colored images are rebuilt.
+        masks.removeAll()
+        invalidateImages()
+    }
+
+    private var colorObservation: NSKeyValueObservation?
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        colorObservation = window?.observe(\.colorSpace) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.alignBacking() }
+        }
     }
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        invalidateAppearance()
+        alignBacking()
     }
+
+    // Repaint all stores in the new destination space together, before
+    // Core Animation converts and retains the old images at transaction commit.
+    private func alignBacking() {
+        guard let window, let layer, let previous else { return }
+        guard previous.backing != window.backingScaleFactor || previous.space != window.colorSpace else { return }
+        if previous.backing != window.backingScaleFactor { invalidateAppearance() }
+        else { invalidateImages() }
+        effectiveAppearance.performAsCurrentDrawingAppearance { render(into: layer) }
+    }
+    // Dispose of each temporary bitmap context before allocating the next.
+    // The immutable image remains attached to its layer.
     private func raster(_ rect: CGRect, _ paint: (CGContext) -> Void) -> CGImage? {
-        let scale = window?.backingScaleFactor ?? 2
-        let rgb = window?.colorSpace?.cgColorSpace
-        guard let color = (rgb?.model == .rgb ? rgb : nil) ?? CGColorSpace(name: CGColorSpace.sRGB),
-            let target = CGContext(
-                data: nil, width: Int(ceil(rect.width * scale)), height: Int(ceil(rect.height * scale)),
-                bitsPerComponent: 8, bytesPerRow: 0, space: color,
-                bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
-        else { return nil }
-        target.translateBy(x: -rect.minX * scale, y: rect.maxY * scale)
-        target.scaleBy(x: scale, y: -scale)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: target, flipped: true)
-        effectiveAppearance.performAsCurrentDrawingAppearance { paint(target) }
-        NSGraphicsContext.restoreGraphicsState()
-        return target.makeImage()
+        autoreleasepool {
+            let scale = window?.backingScaleFactor ?? 2
+            let rgb = window?.colorSpace?.cgColorSpace
+            guard let color = (rgb?.model == .rgb ? rgb : nil) ?? CGColorSpace(name: CGColorSpace.sRGB),
+                let target = CGContext(
+                    data: nil, width: Int(ceil(rect.width * scale)), height: Int(ceil(rect.height * scale)),
+                    bitsPerComponent: 8, bytesPerRow: 0, space: color,
+                    bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
+            else { return nil }
+            target.translateBy(x: -rect.minX * scale, y: rect.maxY * scale)
+            target.scaleBy(x: scale, y: -scale)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: target, flipped: true)
+            effectiveAppearance.performAsCurrentDrawingAppearance { paint(target) }
+            NSGraphicsContext.restoreGraphicsState()
+            return target.makeImage()
+        }
     }
     override func updateLayer() {
         guard let layer else { return }
@@ -418,7 +474,10 @@ import BarSpaceCore
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         if transient.superlayer == nil {
+            layer.insertSublayer(lower, at: 0)
             for part in [transient, highlight, legend, cursorRule, cursorDot] { layer.addSublayer(part) }
+            // The view is flipped. Keep the header aligned to its minimum Y.
+            layer.contentsGravity = .bottom
         }
         if pointerDirty {
             updateLegend(scale: scale)
@@ -435,19 +494,25 @@ import BarSpaceCore
         key[Row.powerSummary].label = ""
         let mode = Mode(
             list: key, charge: state, draft: draft, limit: axis?.limit, busy: model.busyCharging,
-            tint: effectiveAppearance, backing: scale,
+            tint: effectiveAppearance, backing: scale, space: window?.colorSpace,
             focused: keyboardFocus && window?.firstResponder === self && window?.isKeyWindow == true,
             control: keyboardFocus ? focus : nil)
-        if previous != mode || layer.contents == nil {
+        if previous != mode || layer.contents == nil || lower.contents == nil {
+            // Each half releases its drawing buffer before the next is created.
+            // Split in the empty gap between the metrics and the charge control.
+            let (top, bottom) = bounds.divided(atDistance: 172, from: .minYEdge)
             baseOnly = true
-            layer.contentsScale = scale
-            let image = raster(bounds) { _ in paint(bounds) }
-            baseOnly = false
-            guard let image else {
+            defer { baseOnly = false }
+            guard let header = raster(top, { _ in paint(top) }),
+                  let footer = raster(bottom, { _ in paint(bottom) }) else {
                 renderFailed?()
                 return
             }
-            layer.contents = image
+            layer.contentsScale = scale
+            layer.contents = header
+            lower.contentsScale = scale
+            lower.frame = bottom
+            lower.contents = footer
             previous = mode
             updateHighlight()
         }
@@ -608,7 +673,7 @@ import BarSpaceCore
             }
             if dirtyRect.intersects(CGRect(x: 18, y: 280, width: 364, height: 165)) { drawPower(context, dirtyRect) }
         }
-        if let hint, dirtyRect.minY < 260 {
+        if let hint, dirtyRect.minY < 260, dirtyRect.maxY >= 248 {
             icon("info.circle", 24.5, 255, 11.5, secondary)
             text(hint, 37, 255, 345, 11.5, secondary, .regular, .left)
         }
@@ -708,7 +773,8 @@ import BarSpaceCore
         let green = NSColor.systemGreen
         let leading = axis == nil ? plot.minX : left
         let trailing = axis == nil ? plot.maxX : right
-        if dirty.maxY >= plot.maxY {
+        // Time labels live entirely below the moving layer.
+        if baseOnly && dirty.maxY >= plot.maxY {
             text(L10n.text("UI.trend.start"), leading, 437 + noteHeight, 94, 10.5, gray, .regular, .left)
             text(
                 L10n.format("UI.trend.secondsAgo", Int(History.length / 2)), (leading + trailing) / 2 - 50,

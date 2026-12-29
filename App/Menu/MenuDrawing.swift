@@ -87,7 +87,7 @@ struct BarDrawing {
                 }
                 if let text = value.text {
                     let font = ColumnArt.font
-                    let size = text.size(withAttributes: [.font: font])
+                    let size = value.textSize
                     text.draw(at: CGPoint(x: (cell.frame.midX - size.width / 2).halfPixel,
                                           y: (cell.frame.midY - size.height / 2).halfPixel),
                               withAttributes: [.font: font, .foregroundColor: ink])
@@ -121,6 +121,7 @@ private struct ColumnArt {
     let width: CGFloat
     static var font: NSFont { .monospacedDigitSystemFont(ofSize: 12, weight: .medium) }
     private(set) var text: NSString?
+    private(set) var textSize: CGSize = .zero
     init(_ column: MenuColumn, _ prefs: Preferences, _ readings: Readings, _ community: [PluginReading]) {
         switch column {
         case .single(let id): rows = [StripRow(id: id, prefs: prefs, combined: false, readings: readings)]
@@ -129,7 +130,8 @@ private struct ColumnArt {
             rows = []
             let line = (community.first { $0.id == id }?.text ?? "") as NSString
             text = line
-            width = ceil(line.size(withAttributes: [.font: Self.font]).width) + 4
+            textSize = line.size(withAttributes: [.font: Self.font])
+            width = ceil(textSize.width) + 4
             return
         case .fallback: rows = [StripRow(id: nil, prefs: prefs, combined: false, readings: readings)]
         }
@@ -137,12 +139,38 @@ private struct ColumnArt {
     }
 }
 
-/// NSImage can call a drawing handler more than once for the same frame.
-/// Keep a small set of immutable, configured SF Symbols; never cache user data.
-private final class StripSymbols: @unchecked Sendable {
-    static let shared = StripSymbols()
+/// AppKit can request the same menu artwork several times per frame. NSCache
+/// synchronizes access across drawing callbacks. Keep immutable built-in text
+/// metrics and configured symbols here, never third-party plugin output.
+private final class StripResources: @unchecked Sendable {
+    static let shared = StripResources()
     private let images = NSCache<NSString, NSImage>()
-    private init() { images.countLimit = 48 }
+    private let labels = NSCache<NSString, Label>()
+    private init() {
+        images.countLimit = 48
+        labels.countLimit = 96
+    }
+
+    final class Label {
+        let text: NSString
+        let font: NSFont
+        let width: CGFloat
+
+        init(_ value: String, size: CGFloat, weight: NSFont.Weight) {
+            text = value as NSString
+            font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+            width = text.size(withAttributes: [.font: font]).width
+        }
+    }
+
+    func label(_ value: String, size: CGFloat, weight: NSFont.Weight) -> Label {
+        let key = "\(size):\(weight.rawValue):\(value)" as NSString
+        if let cached = labels.object(forKey: key) { return cached }
+        let result = Label(value, size: size, weight: weight)
+        labels.setObject(result, forKey: key)
+        return result
+    }
+
     func icon(_ name: String, pointSize: CGFloat, ink: NSColor) -> NSImage? {
         let key = "\(name):\(pointSize):\(ink == .white)" as NSString
         if let existing = images.object(forKey: key) { return existing }
@@ -251,7 +279,7 @@ private struct StripRow {
     }
 
     private static func width(of text: String, size: CGFloat, weight: NSFont.Weight = .medium) -> CGFloat {
-        ceil((text as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)]).width)
+        ceil(StripResources.shared.label(text, size: size, weight: weight).width)
     }
 
     private static func placeholder(_ key: Field, compact: Bool) -> String {
@@ -302,7 +330,7 @@ private struct StripRow {
         if textChanged(from: old, to: new) { return true }
         switch mark {
         case .power: return old.menuSupply != new.menuSupply
-        case .sparkline: return past[sparkField].suffix(22) != recent[sparkField].suffix(22)
+        case .sparkline: return sparkChanged(from: past, to: recent)
         case .rings:
             for part in [style.dial.outer, style.dial.inner] {
                 if case .field(let field) = part, old.fraction(field) != new.fraction(field) { return true }
@@ -362,19 +390,17 @@ private struct StripRow {
     private static func text(_ text: String, frame: CGRect, size: CGFloat, ink: NSColor,
                              weight: NSFont.Weight = .medium, alignment: NSTextAlignment = .center) {
         guard frame.width > 0 else { return }
-        let label = text as NSString
-        var font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
-        var length = label.size(withAttributes: [.font: font]).width
-        if length > frame.width && length > 0 {
-            font = .monospacedDigitSystemFont(ofSize: max(4.8, size * frame.width / length), weight: weight)
-            length = label.size(withAttributes: [.font: font]).width
+        var label = StripResources.shared.label(text, size: size, weight: weight)
+        if label.width > frame.width {
+            label = StripResources.shared.label(text, size: max(4.8, size * frame.width / label.width), weight: weight)
         }
-        let x = alignment == .right ? frame.maxX - length : frame.midX - length / 2
-        let y = frame.midY - (font.ascender - font.descender) / 2
-        label.draw(at: CGPoint(x: x.halfPixel, y: y.halfPixel), withAttributes: [.font: font, .foregroundColor: ink])
+        let x = alignment == .right ? frame.maxX - label.width : frame.midX - label.width / 2
+        let y = frame.midY - (label.font.ascender - label.font.descender) / 2
+        label.text.draw(at: CGPoint(x: x.halfPixel, y: y.halfPixel),
+                        withAttributes: [.font: label.font, .foregroundColor: ink])
     }
     private static func icon(_ name: String, in rect: CGRect, ink: NSColor) {
-        guard let icon = StripSymbols.shared.icon(name, pointSize: min(15, rect.height), ink: ink),
+        guard let icon = StripResources.shared.icon(name, pointSize: min(15, rect.height), ink: ink),
               icon.size.width > 0 && icon.size.height > 0 else { return }
         let scale = min(rect.width / icon.size.width, rect.height / icon.size.height)
         let size = CGSize(width: icon.size.width * scale, height: icon.size.height * scale)
@@ -416,11 +442,31 @@ private struct StripRow {
         }
     }
 
+    private func sparkSamples(_ history: History) -> ArraySlice<History.Sample> {
+        let entries = history[sparkField].suffix(22)
+        guard let latest = entries.last, let prior = entries.dropLast().last, latest.connects(to: prior) else {
+            return []
+        }
+        return entries
+    }
+
+    // Slots are spaced by index. Time only changes the image when it changes
+    // a connection. Still compare every displayed value, including gaps.
+    private func sparkChanged(from past: History, to recent: History) -> Bool {
+        let a = sparkSamples(past), b = sparkSamples(recent)
+        guard a.count == b.count else { return true }
+        for (i, j) in zip(a.indices, b.indices) {
+            if a[i].value != b[j].value { return true }
+            if i > a.startIndex, a[i].connects(to: a[i - 1]) != b[j].connects(to: b[j - 1]) { return true }
+        }
+        return false
+    }
+
     private func spark(in rect: CGRect, ink: NSColor, history: History) {
         let field = sparkField
-        let entries = history[field].suffix(22)
+        let entries = sparkSamples(history)
         let area = rect.insetBy(dx: 0.5, dy: combined ? 1.25 : 3.5)
-        guard let latest = entries.last, let prior = entries.dropLast().last, latest.connects(to: prior) else {
+        guard !entries.isEmpty else {
             Self.text("—", frame: rect, size: 9, ink: ink)
             return
         }

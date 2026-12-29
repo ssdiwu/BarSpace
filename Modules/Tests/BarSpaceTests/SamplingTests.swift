@@ -5,6 +5,38 @@ import BarSpaceCore
 @testable import BarSpaceSystem
 
 extension SamplingTests {
+    @Test func historyWindowPreservesBoundaryAndPreviousSnapshot() {
+        var readings = Readings()
+        var history = History()
+        let all = Set(PluginID.metrics)
+        for t in 0...60 {
+            readings[.watts] = t == 30 ? nil : Double(t)
+            history.add(readings, at: Double(t), enabled: all)
+        }
+        let old = history
+        history.add(readings, at: 61, enabled: [.battery])
+        #expect(Set(old.table.keys) == Set(History.tracked))
+        #expect(old[.watts].first == .init(0, 0))
+        #expect(old[.watts].count == 61)
+        #expect(Set(history.table.keys) == [.level, .watts])
+        #expect(history[.watts].first == .init(1, 1))
+        #expect(history[.watts][29] == .init(30, nil))
+        let stable = history
+        history.add(readings, at: .nan, enabled: [])
+        #expect(history == stable)
+        history.add(readings, at: 67, enabled: [.battery])
+        #expect(history[.watts].first?.time == 7)
+        history.add(readings, at: 73.01, enabled: [.battery])
+        #expect(history[.watts] == [.init(73.01, 60)])
+        readings[.watts] = 0
+        history.add(readings, at: 73.01, enabled: [.battery])
+        #expect(history[.watts] == [.init(73.01, 0)])
+        history.add(readings, at: 45, enabled: [.battery])
+        #expect(history[.watts] == [.init(45, 0)])
+        history.add(readings, at: 46, enabled: [])
+        #expect(history.table.isEmpty)
+    }
+
     @Test func invalidSignedPowerStillUsesUnsignedFallback() {
         var calls = 0
         func read() -> Double? { calls += 1; return 12 }

@@ -5,7 +5,7 @@ import Observation
 /// A battery detail owns only its current observation and visible layers.
 /// The controller remains responsible for placement, dismissal and route changes.
 @available(macOS 26, *) @MainActor final class NativeBatteryRoot: NSView {
-    private let glass = NSGlassEffectView()
+    private lazy var glass = NSGlassEffectView()
     private let rim = CAShapeLayer()
     private let clip = CAShapeLayer()
     let battery: NativeBatteryView
@@ -15,10 +15,13 @@ import Observation
     var tip: CGFloat? { didSet { if oldValue != tip { needsLayout = true } } }
     override var isFlipped: Bool { true }
 
-    init?(model: AppModel) {
+    init?(model: AppModel, fits: (CGFloat) -> Bool) {
         self.model = model
         battery = NativeBatteryView(model: model)
         super.init(frame: .zero)
+        // A read-only, unsupported or oversized panel will use the standard
+        // view. Validate it before asking AppKit to create any glass.
+        guard refresh(accepting: fits) else { return nil }
         wantsLayer = true
         glass.style = .regular
         glass.cornerRadius = PanelBackdrop.cornerRadius
@@ -34,7 +37,6 @@ import Observation
         setAccessibilityRole(.group)
         setAccessibilityLabel(PluginID.battery.title)
         battery.renderFailed = { [weak self] in Task { @MainActor [weak self] in self?.useStandardPanel?() } }
-        guard refresh() else { return nil }
         frame.size = NSSize(width: 400, height: panelHeight)
     }
     required init?(coder: NSCoder) { nil }
@@ -43,9 +45,10 @@ import Observation
 
     // A single observation covers changes between samples too, including
     // charge transactions, shortcuts, update badges and background opacity.
-    private func refresh() -> Bool {
+    private func refresh(accepting fits: (CGFloat) -> Bool = { _ in true }) -> Bool {
         withObservationTracking {
-            guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency, battery.refresh() else {
+            guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
+                  battery.refresh(), fits(panelHeight) else {
                 return false
             }
             let opacity = CGFloat(model.prefs.panelOpacity) / 100

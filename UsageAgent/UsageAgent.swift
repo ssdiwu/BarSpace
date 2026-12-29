@@ -8,7 +8,7 @@ import Security
 /// serializes all writes. A handoff message contains no data or commands.
 @main @MainActor
 final class UsageAgent: NSObject {
-    private let sampler = SystemSampler()
+    private lazy var sampler = SystemSampler()
     private let store = PreferencesRepository.local
     private let log = Logger(subsystem: "app.barspace.mac", category: "UsageAgent")
     private var meter: NetworkUsage?
@@ -49,12 +49,31 @@ final class UsageAgent: NSObject {
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(handoff(_:)), name: NetworkUsage.hostRequest,
             object: nil, suspensionBehavior: .deliverImmediately)
-        acquire()
+        // At login the foreground app often already owns the history.
+        // Wait for the directory lock before decoding any preferences. As in
+        // a handoff, recheck session, consent and the full file on acquisition.
+        guard activeSession, store.hasBackgroundConsent else { retry(); return }
+        waitForWriter(starting: true)
     }
 
-    private var permitted: Bool {
+    private var activeSession: Bool {
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        return store.permitsBackground(active: session?[kCGSessionOnConsoleKey] as? Bool == true)
+        return session?[kCGSessionOnConsoleKey] as? Bool == true
+    }
+
+    private var permitted: Bool { store.permitsBackground(active: activeSession) }
+
+    private func waitForWriter(starting: Bool) {
+        let directory = store.directory
+        DispatchQueue.global(qos: .utility).async {
+            let released = NetworkUsage.waitForWriterExit(in: directory)
+            DispatchQueue.main.async {
+                // On first start there need not be a history directory yet.
+                // Only acquire() may create it after checking the full settings.
+                if released || starting { self.acquire() }
+                else { self.retry() }
+            }
+        }
     }
 
     private func acquire() {
@@ -62,15 +81,7 @@ final class UsageAgent: NSObject {
         guard permitted else { retry(); return }
         let usage = NetworkUsage(directory: store.directory)
         if usage.problem == .busy {
-            // Wait for the host to exit without polling counters or reading history.
-            let directory = store.directory
-            DispatchQueue.global(qos: .utility).async {
-                let released = NetworkUsage.waitForWriterExit(in: directory)
-                DispatchQueue.main.async {
-                    if released { self.acquire() }
-                    else { self.retry() }
-                }
-            }
+            waitForWriter(starting: false)
             return
         }
         guard usage.problem == nil else {
