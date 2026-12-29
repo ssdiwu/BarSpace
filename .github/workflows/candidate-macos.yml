@@ -47,7 +47,16 @@ jobs:
         run: Scripts/build --standalone --release
 
       - name: Run localization, module, packaging and native tests
+        id: regression
         run: Scripts/test
+
+      # Keep the original failure and still collect AppKit diagnostics if an earlier suite stopped.
+      - name: Run native tests if the previous step failed before reaching them
+        if: failure() && steps.regression.outcome == 'failure'
+        run: |
+          if [[ ! -e .build/log/check-native.log ]]; then
+            Scripts/check-native
+          fi
 
       - name: Report native suites and conditional skips
         if: always()

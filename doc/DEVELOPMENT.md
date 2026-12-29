@@ -14,6 +14,8 @@ Linux 机器安装 Swift 6.1 以上（含 SwiftPM 和 Swift Testing）、Python 
 
 [候选工作流](../.github/workflows/candidate-macos.yml)仅在推送到 `codex/barspace-cloud` 后触发。两台标准执行器分别使用 macOS 27 的 Xcode 27.3 和 macOS 26 的 Xcode 26.6，各自解析锁定的 Sparkle，运行 `Scripts/build --standalone --release` 和 `Scripts/test`。AppKit 套件沿用串行执行。核对运行对应的提交、实际执行数量和条件跳过记录。工作流没有发行凭据，不上传应用包。
 
+`SamplingTests.realMac` 根据系统报告的 `hw.model` 区分 VirtualMac 与实体 Mac。标准虚拟机只有虚拟磁盘时，两次采样都应有容量、没有物理读写速度，并给出缺测说明。实体或未识别机型需要取得读写速度。没有使用环境变量或被测结果选择断言。若模块测试提前失败，工作流仍会单独运行尚未执行的原生测试，原失败继续阻止通过。
+
 托管机上的采样和窗口用例只覆盖当次虚拟硬件、系统与显示环境。真实多屏、硬件读数、长期功耗、辅助功能和签名共享组仍要在相应环境验收。
 
 ## 无团队构建

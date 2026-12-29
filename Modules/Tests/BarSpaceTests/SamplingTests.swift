@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import Darwin
 import BarSpaceCore
 @testable import BarSpaceSystem
 
@@ -323,7 +324,19 @@ extension SamplingTests {
         #expect(sample.battery.state == .charging && sample[.watts] == 7.2)
     }
 
+    private func hardwareModel() -> String? {
+        var bytes = [UInt8](repeating: 0, count: 256)
+        var length = bytes.count
+        guard sysctlbyname("hw.model", &bytes, &length, nil, 0) == 0,
+              (2...bytes.count).contains(length), bytes[length - 1] == 0 else { return nil }
+        return String(bytes: bytes.prefix(length - 1), encoding: .ascii)
+    }
+
     @Test func realMac() async throws {
+        // Only a recognized guest model changes the expectation. Missing counters alone never do.
+        let model = hardwareModel() ?? "unknown"
+        let isVirtualMac = model.wholeMatch(of: /VirtualMac[0-9]+,[0-9]+/) != nil
+        print("realMac hw.model=\(model) isVirtualMac=\(isVirtualMac)")
         let sampler = SystemSampler()
         let empty = await sampler.sample([])
         #expect(empty.values.isEmpty)
@@ -346,7 +359,22 @@ extension SamplingTests {
         #expect((observation[.memoryUsed] ?? 0) > 0)
         #expect((observation[.diskFree] ?? 0) > 0)
         #expect(observation[.upload] != nil)
-        #expect(observation[.diskRead] != nil)
+        if isVirtualMac {
+            for sample in [first, observation] {
+                #expect(sample[.diskRead] == nil)
+                #expect(sample[.diskWrite] == nil)
+                #expect(sample.unavailable[.disk] == L10n.text("Core.sampler.diskIO"))
+                #expect(sample.string(.diskRead) == "—")
+                #expect(sample.string(.diskWrite) == "—")
+                let capacity = try #require(sample.diskCapacity)
+                let free = try #require(sample[.diskFree])
+                #expect(capacity.isFinite && free > 0 && free <= capacity)
+                #expect(sample[.diskUsed] == capacity - free)
+            }
+        } else {
+            #expect(observation[.diskRead] != nil)
+            #expect(observation[.diskWrite] != nil)
+        }
         print("本机读数", PluginID.metrics.map { id in
             id.title + " " + id.manifest.fields.map { observation.string($0) }.joined(separator: " / ")
         }.joined(separator: "\n"))
