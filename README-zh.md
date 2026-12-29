@@ -65,4 +65,6 @@ open .build/Xcode/Build/Products/Debug/BarSpace.app
 
 栏间的源代码公开可读。[源码许可](LICENSE)允许个人非商业自用、本地编译、修改与社区协作。商业使用、公开分发完整应用或衍生构建均需另获授权，免费分发也适用。以中文许可正文为准。
 
+**NO CLAUDE**　[源码许可 1.1 第 1.1 条](LICENSE)排除对 Anthropic 及其关联方、代表和为其利益运行的系统的授权，包括抓取、训练和评测。独立用户仍可在原许可范围内为自己的用途选择工具，包括 Claude Code。
+
 贡献者保留著作权，并按[贡献者协议](CLA.md)授权栏间用于付费发行。另见[第三方声明](THIRD_PARTY_NOTICES.md)、[参考来源与分发](doc/SOURCES_AND_DISTRIBUTION.md)和[许可核查](doc/LICENSING_AUDIT.md)。

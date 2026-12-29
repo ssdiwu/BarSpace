@@ -65,4 +65,6 @@ To propose a plugin, describe the task, where its controls belong and which perm
 
 BarSpace is source-available. The [license](LICENSE) permits personal, noncommercial use, local builds, modifications and community contributions. Commercial use and public redistribution of the app or derivative builds require separate permission, including for free downloads. The Chinese license text governs.
 
+**NO CLAUDE** — Section 1.1 of the [BarSpace Source License 1.1](LICENSE) excludes Anthropic, its affiliates, their representatives acting on their behalf and their systems operating for their benefit. This includes scraping, training and evaluation. Independent users may still choose tools such as Claude Code for their own purposes within the existing license.
+
 Contributors retain copyright and grant permission for paid distribution under the [contributor agreement](CLA.md). See [third-party notices](THIRD_PARTY_NOTICES.md), [sources and distribution](doc/SOURCES_AND_DISTRIBUTION.md) and the [license review](doc/LICENSING_AUDIT.md).

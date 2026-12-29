@@ -61,8 +61,9 @@ struct HistoryTests {
         #expect(history[.cpuLoad].map(\.time) == [6])
         add(0)
         #expect(history[.cpuLoad].map(\.time) == [0])
-        add(6.0.nextUp)
-        #expect(history[.cpuLoad].map(\.time) == [6.0.nextUp])
+        let justPastLimit = Double(6).nextUp
+        add(justPastLimit)
+        #expect(history[.cpuLoad].map(\.time) == [justPastLimit])
     }
 
     @Test func eachPluginControlsOnlyItsOwnCurves() {

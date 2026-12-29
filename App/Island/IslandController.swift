@@ -159,10 +159,15 @@ final class IslandTrackingView: NSView {
               let hosting, hosting.superview === self, let rows = shelfRows, rows.isDescendant(of: hosting),
               !rows.isHiddenOrHasHiddenAncestor, let scroll = rows.enclosingScrollView,
               scroll.isDescendant(of: hosting), !scroll.visibleRect.isEmpty else { return false }
-        if !scroll.visibleRect.contains(scroll.convert(point, from: nil)) {
+        // An unclipped SwiftUI marker's visibleRect can extend across the
+        // entire host. Limit wheel handling to each view's own visible bounds.
+        func containsPointer(_ view: NSView) -> Bool {
+            view.bounds.intersection(view.visibleRect).contains(view.convert(point, from: nil))
+        }
+        if !containsPointer(scroll) {
             guard let header = shelfHeader, header.group == rows.group, header.isDescendant(of: hosting),
                   !header.isHiddenOrHasHiddenAncestor,
-                  header.visibleRect.contains(header.convert(point, from: nil)) else { return false }
+                  containsPointer(header) else { return false }
         }
         // Selection may already have changed while the previous page is still attached.
         let layout = IslandShelfLayout(rootView.model, selection: state.shelfGroup)
