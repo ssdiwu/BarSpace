@@ -54,6 +54,23 @@ private struct ShelfDropZone: NSViewRepresentable {
     func updateNSView(_ view: Receiver, context: Context) { view.owner = self }
 }
 
+/// Use the live AppKit frames without overlaying the controls or searching
+/// SwiftUI's private hierarchy. The rows marker lives inside the scroll document.
+private struct IslandShelfMarker: NSViewRepresentable {
+    let header: Bool
+    let group: ShelfGroup
+
+    func makeNSView(context: Context) -> IslandTrackingView.ShelfMarker {
+        let view = IslandTrackingView.ShelfMarker()
+        view.header = header
+        view.group = group
+        view.setAccessibilityElement(false)
+        return view
+    }
+    func updateNSView(_ view: IslandTrackingView.ShelfMarker, context: Context) { view.group = group }
+    static func dismantleNSView(_ view: IslandTrackingView.ShelfMarker, coordinator: ()) { view.detach() }
+}
+
 private struct ShelfDragHandle: NSViewRepresentable {
     let item: ShelfItem
     var begin: (() -> Void)?
@@ -212,6 +229,7 @@ struct ShelfView: View {
                         VStack(spacing: 0) {
                             if layout.listHeight > 0 {
                                 inlineHeader(layout.group).frame(height: layout.headerHeight).padding(.horizontal, 7)
+                                    .background { IslandShelfMarker(header: true, group: layout.group).allowsHitTesting(false) }
                             }
                             if let note = shelf.message { warning(note).frame(height: layout.messageHeight) }
                             if shelf.pinningID != nil { progress.frame(height: layout.progressHeight) }
@@ -487,6 +505,7 @@ struct ShelfView: View {
             }
             .scrollTargetLayout()
             .padding(.horizontal, 8)
+            .background { IslandShelfMarker(header: false, group: layout.group).allowsHitTesting(false) }
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollPosition(id: $topItem, anchor: .top)

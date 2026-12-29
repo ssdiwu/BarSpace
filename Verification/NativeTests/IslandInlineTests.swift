@@ -509,6 +509,167 @@ import Testing
         #expect(!window.isVisible && model.shelf.items.count == 8)
     }
 
+    @Test func panelRoutesWheelOnlyToTheVisibleShelf() async throws {
+        _ = NSApplication.shared
+        let model = AppModel()
+        try #require(model.testing)
+        let board = NSPasteboard.withUniqueName()
+        let controller = IslandController(model)
+        defer { controller.stop(); model.stop(); board.releaseGlobally() }
+        for i in 1...14 {
+            board.clearContents()
+            if i == 7 {
+                let image = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2,
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 8, bitsPerPixel: 32))
+                let pixels = try #require(image.bitmapData)
+                for i in 0..<16 { pixels[i] = UInt8(i * 17) }
+                let png = try #require(image.representation(using: .png, properties: [:]))
+                try #require(board.setData(png, forType: .png))
+            } else {
+                try #require(board.setString("Wheel fixture \(i)", forType: .string))
+            }
+            if i <= 8 { try #require(await model.shelf.record(from: board)) }
+            else { try #require(model.shelf.capture(from: board)) }
+        }
+
+        let plan = IslandGeometry(screen: .init(x: 0, y: 0, width: 1440, height: 900), topInset: 32,
+            leading: .init(x: 0, y: 868, width: 620, height: 32),
+            trailing: .init(x: 820, y: 868, width: 620, height: 32),
+            showLeft: false, showRight: false, showMetrics: !model.prefs.islandItems.isEmpty)
+        let panel = controller.preparePanel()
+        try #require(panel.styleMask.contains(.nonactivatingPanel) && !panel.isKeyWindow)
+        panel.setFrame(plan.trigger, display: false)
+        let view = try #require(panel.contentView as? IslandTrackingView)
+        let state = view.rootView.state
+        state.geometry = plan
+        view.present()
+        try #require(view.subviews.first is NSButton)
+        let other = NSWindow(contentRect: plan.expanded, styleMask: .borderless, backing: .buffered, defer: false)
+        other.isReleasedWhenClosed = false
+        defer { other.close() }
+
+        // No WindowServer delivery in an offscreen test. Pass the local address
+        // alongside an unposted wheel to the same handler used by IslandPanel.
+        @MainActor func wheel(_ delta: Int32, units: CGScrollEventUnit = .pixel) throws -> NSEvent {
+            let raw = try #require(CGEvent(scrollWheelEvent2Source: nil, units: units,
+                wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
+            return try #require(NSEvent(cgEvent: raw))
+        }
+        @MainActor func settle() async throws {
+            panel.setFrame(try #require(state.panelFrame(for: model)), display: false)
+            view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(150))
+            view.layoutSubtreeIfNeeded()
+        }
+        @MainActor func scroller(in root: NSView) -> NSScrollView? {
+            if let list = root as? NSScrollView, !list.isHiddenOrHasHiddenAncestor { return list }
+            for child in root.subviews { if let list = scroller(in: child) { return list } }
+            return nil
+        }
+
+        let probe = try wheel(-40)
+        var previous: NSScrollView?
+        var lastTitle = CGPoint.zero
+        for group in [ShelfGroup.history, .saved] {
+            state.shelfGroup = group
+            state.phase = group == .history ? .open : .pinned
+            state.visible = true
+            if previous != nil {
+                // The old document is still attached until SwiftUI updates.
+                #expect(!view.handleShelfWheel(probe, from: panel, at: lastTitle))
+            }
+            view.present()
+            try await settle()
+            let layout = IslandShelfLayout(model, selection: state.shelfGroup)
+            try #require(layout.group == group && layout.entries.count == (group == .history ? 8 : 6))
+            let list = try #require(scroller(in: view))
+            let document = try #require(list.documentView)
+            try #require(document.bounds.height > list.contentSize.height)
+            let rows = list.convert(list.bounds, to: nil)
+            let title = CGPoint(x: rows.minX + 85, y: rows.midY)
+            let thumbnail = CGPoint(x: rows.minX + 25, y: rows.midY)
+            let button = CGPoint(x: rows.maxX - 48, y: rows.midY)
+            let divider = CGPoint(x: rows.midX, y: rows.minY + IslandShelfLayout.rowHeight)
+            let header = CGPoint(x: rows.minX + 60, y: rows.maxY + layout.headerHeight / 2)
+            let drag = try #require(view.hitTest(thumbnail))
+            let control = try #require(view.hitTest(button))
+            #expect(view.hitTest(title) === drag && drag is any NSDraggingSource)
+            #expect(drag.enclosingScrollView === list && control !== drag)
+            let first = panel.firstResponder
+            let unit: CGScrollEventUnit = group == .history ? .pixel : .line
+            let step: Int32 = group == .history ? 80 : 3
+            @MainActor func scroll(_ point: CGPoint, _ delta: Int32) async throws -> CGFloat {
+                let event = try wheel(delta, units: unit)
+                try #require(view.handleShelfWheel(event, from: panel, at: point))
+                try await Task.sleep(for: .milliseconds(200))
+                return list.contentView.bounds.origin.y
+            }
+
+            let oldOffset = previous?.contentView.bounds.origin
+            let top = list.contentView.bounds.origin.y
+            let upperEdge = try await scroll(title, step)
+            #expect(abs(upperEdge - top) < 1)
+            let down = try await scroll(thumbnail, -step)
+            #expect(down > top)
+            if group == .history {
+                // A second delivery of the same pixel wheel would move about 160 pt.
+                #expect(down - top > 40 && down - top < 120)
+            }
+            let up = try await scroll(button, step)
+            #expect(up < down)
+            let next = try await scroll(header, -step)
+            #expect(next > up)
+            let back = try await scroll(divider, step)
+            #expect(back < next)
+            let bottom = list.contentView.documentRect.maxY - list.contentView.bounds.height
+            list.contentView.scroll(to: CGPoint(x: 0, y: bottom))
+            list.reflectScrolledClipView(list.contentView)
+            try #require(abs(list.contentView.bounds.origin.y - bottom) < 1)
+            let lowerEdge = try await scroll(button, -step)
+            #expect(abs(lowerEdge - bottom) < 1)
+            list.contentView.scroll(to: CGPoint(x: 0, y: top))
+            list.reflectScrolledClipView(list.contentView)
+            #expect(!panel.isKeyWindow && panel.firstResponder === first)
+            if let previous, previous !== list { #expect(previous.contentView.bounds.origin == oldOffset) }
+
+            for point in [CGPoint(x: rows.midX, y: rows.maxY + 45), CGPoint(x: 2, y: rows.midY),
+                          CGPoint(x: rows.midX, y: rows.minY - 2)] {
+                #expect(!view.handleShelfWheel(probe, from: panel, at: point))
+            }
+            #expect(!view.handleShelfWheel(probe, from: other, at: title))
+            #expect(!view.handleShelfWheel(probe, from: nil, at: title))
+            view.isHidden = true
+            #expect(!view.handleShelfWheel(probe, from: panel, at: title))
+            view.isHidden = false
+            state.visible = false
+            #expect(!view.handleShelfWheel(probe, from: panel, at: title))
+            state.visible = true
+            state.dropActive = true
+            #expect(!view.handleShelfWheel(probe, from: panel, at: title))
+            state.dropActive = false
+            previous = list
+            lastTitle = title
+        }
+
+        // Remove and remount the shelf without replacing the tracking view.
+        model.shown(.shelf, .island).wrappedValue = false
+        #expect(!view.handleShelfWheel(probe, from: panel, at: lastTitle))
+        try await settle()
+        #expect(scroller(in: view) == nil)
+        model.shown(.shelf, .island).wrappedValue = true
+        #expect(!view.handleShelfWheel(probe, from: panel, at: lastTitle))
+        try await settle()
+        let remounted = try #require(scroller(in: view))
+        let start = remounted.contentView.bounds.origin.y
+        try #require(view.handleShelfWheel(probe, from: panel, at: lastTitle))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(remounted.contentView.bounds.origin.y > start)
+        state.phase = .resting
+        #expect(!view.handleShelfWheel(probe, from: panel, at: lastTitle))
+        #expect(!panel.isVisible && model.shelf.items.count == 14)
+    }
+
     @Test func protectedContentHasDismissibleFeedbackEvenWithoutRows() throws {
         let model = AppModel()
         try #require(model.testing)

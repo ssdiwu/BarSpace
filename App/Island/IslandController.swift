@@ -3,6 +3,12 @@ import SwiftUI
 import BarSpaceCore
 
 private final class IslandPanel: NSPanel {
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .scrollWheel, let island = contentView as? IslandTrackingView,
+           island.handleShelfWheel(event, from: event.window, at: event.locationInWindow) { return }
+        super.sendEvent(event)
+    }
+
     var acceptKey = false
     override var canBecomeKey: Bool { acceptKey }
     override var canBecomeMain: Bool { false }
@@ -117,6 +123,54 @@ final class IslandTrackingView: NSView {
         if let plan = rootView.state.geometry, frame.width > plan.expanded.width,
            !plan.interactionFrame(in: frame).contains(point) { return nil }
         return super.hitTest(point)
+    }
+
+    private weak var shelfHeader: ShelfMarker?
+    private weak var shelfRows: ShelfMarker?
+
+    // SwiftUI can mount a new group's document before dismantling the old one.
+    final class ShelfMarker: NSView {
+        var header = false
+        var group: ShelfGroup?
+        private weak var owner: IslandTrackingView?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            detach()
+            guard let island = window?.contentView as? IslandTrackingView else { return }
+            owner = island
+            if header { island.shelfHeader = self }
+            else { island.shelfRows = self }
+        }
+
+        func detach() {
+            if owner?.shelfHeader === self { owner?.shelfHeader = nil }
+            if owner?.shelfRows === self { owner?.shelfRows = nil }
+            owner = nil
+        }
+    }
+
+    func handleShelfWheel(_ event: NSEvent, from source: NSWindow?, at point: NSPoint) -> Bool {
+        let state = rootView.state
+        guard event.type == .scrollWheel, let window, source === window, window.contentView === self,
+              !window.ignoresMouseEvents, state.phase.isOpen, state.visible, !state.dropActive,
+              let plan = state.geometry, plan.interactionFrame(in: bounds).contains(convert(point, from: nil)),
+              let hosting, hosting.superview === self, let rows = shelfRows, rows.isDescendant(of: hosting),
+              !rows.isHiddenOrHasHiddenAncestor, let scroll = rows.enclosingScrollView,
+              scroll.isDescendant(of: hosting), !scroll.visibleRect.isEmpty else { return false }
+        if !scroll.visibleRect.contains(scroll.convert(point, from: nil)) {
+            guard let header = shelfHeader, header.group == rows.group, header.isDescendant(of: hosting),
+                  !header.isHiddenOrHasHiddenAncestor,
+                  header.visibleRect.contains(header.convert(point, from: nil)) else { return false }
+        }
+        // Selection may already have changed while the previous page is still attached.
+        let layout = IslandShelfLayout(rootView.model, selection: state.shelfGroup)
+        guard !layout.entries.isEmpty, layout.group == rows.group else { return false }
+        // Let AppKit handle the original deltas, phases and momentum exactly once,
+        // including at either limit where the visible origin may not change.
+        scroll.scrollWheel(with: event)
+        return true
     }
 
     private func acceptsLocation(_ sender: NSDraggingInfo) -> Bool {
@@ -272,9 +326,8 @@ final class IslandTrackingView: NSView {
             return
         }
         setStatus(plan.notched ? L10n.text("UI.island.notched") : L10n.text("UI.island.overlay"))
-        if panel == nil { makePanel() }
         let shelfEnabled = model.prefs.action(.shelf, at: .islandDrop) == .acceptFiles
-        if let content = panel?.contentView as? IslandTrackingView {
+        if let content = preparePanel().contentView as? IslandTrackingView {
             if shelfEnabled { content.registerForDraggedTypes([.fileURL]) }
             else {
                 content.unregisterDraggedTypes()
@@ -291,7 +344,9 @@ final class IslandTrackingView: NSView {
 
     private func setStatus(_ text: String) { if model.islandInfo != text { model.islandInfo = text } }
 
-    private func makePanel() {
+    /// Build the panel without ordering it front or changing the key window.
+    func preparePanel() -> NSPanel {
+        if let panel { return panel }
         let window = IslandPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless],
                                  backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -337,6 +392,7 @@ final class IslandTrackingView: NSView {
         }
         window.contentView = content
         panel = window
+        return window
     }
 
     func refresh() {
