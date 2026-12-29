@@ -10,13 +10,20 @@
 
 ## 云端回归
 
-Linux 机器安装 Swift 6.1 以上（含 SwiftPM 和 Swift Testing）、Python 3 和 Bash 后，在根目录运行 `Scripts/test-portable`。脚本用本次检出的计数器和原测试文件建立临时包，另外复用版本编号与合成签名测试。它不加载系统桥接或图形框架。这些用例也在 Mac 的完整测试中，统计时只计一次。
+GitHub 用于保存源码。候选分支的轻量检查在 Codex 云机上执行，不使用 GitHub Actions。每次从已确认的版本和干净的工作区开始，记录提交与代码树。改动后由独立的云端会话在相同基线上重建待交付的补丁，核对代码树再运行检查。独立验收通过后才可将同一份改动提交并推送至候选分支。
 
-[候选工作流](../.github/workflows/candidate-macos.yml)仅在推送到 `codex/barspace-cloud` 后触发。两台标准执行器分别使用 macOS 27 的 Xcode 27.3 和 macOS 26 的 Xcode 26.6，各自解析锁定的 Sparkle，运行 `Scripts/build --standalone --release` 和 `Scripts/test`。AppKit 套件沿用串行执行。核对运行对应的提交、实际执行数量和条件跳过记录。工作流没有发行凭据，不上传应用包。
+在安装了 Swift 6.1 以上（含 SwiftPM 和 Swift Testing）、Python 3 和 Bash 的 Linux 云机上，进入仓库根目录执行以下命令。
 
-`SamplingTests.realMac` 根据系统报告的 `hw.model` 区分 VirtualMac 与实体 Mac。标准虚拟机只有虚拟磁盘时，两次采样都应有容量、没有物理读写速度，并给出缺测说明。实体或未识别机型需要取得读写速度。没有使用环境变量或被测结果选择断言。若模块测试提前失败，工作流仍会单独运行尚未执行的原生测试，原失败继续阻止通过。
+```sh
+git rev-parse HEAD 'HEAD^{tree}'
+git status --short --branch
+Scripts/test-portable
+git diff --check HEAD
+```
 
-托管机上的采样和窗口用例只覆盖当次虚拟硬件、系统与显示环境。真实多屏、硬件读数、长期功耗、辅助功能和签名共享组仍要在相应环境验收。
+脚本复用当前版本的计数器源码与原测试，另运行版本编号和合成签名测试。核对三项 Swift、七项编号、四项签名的实际通过记录与退出码，按改动范围追加专项测试。这些用例也在 Mac 完整测试中，统计时只计一次。
+
+Linux 检查不覆盖 AppKit 窗口、硬件、功耗和签名共享组。原生测试仍可在 Mac 上按下文运行。`SamplingTests.realMac` 根据 `hw.model` 区分 VirtualMac 与实体 Mac。只有虚拟磁盘的 VirtualMac 应能读到容量，读写速度保持缺测并显示原因。实体或未识别机型须取得读写速度。
 
 ## 无团队构建
 
