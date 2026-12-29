@@ -8,11 +8,20 @@ permissions:
 
 jobs:
   macos:
-    name: Release and native regression
-    runs-on: xcode-27
+    name: Release and native regression (Xcode ${{ matrix.xcode }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: xcode-27
+            xcode: '27.3'
+          - runner: macos-26
+            xcode: '26.6'
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+      EXPECTED_XCODE: ${{ matrix.xcode }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -24,7 +33,7 @@ jobs:
           git log -1 --format='%H %T'
           sw_vers
           xcodebuild -version
-          xcodebuild -version | grep -Fx 'Xcode 27.3'
+          xcodebuild -version | grep -Fx "Xcode $EXPECTED_XCODE"
           /usr/bin/swift --version
           test ! -e Config/Local.xcconfig
 

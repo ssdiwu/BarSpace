@@ -12,7 +12,7 @@
 
 Linux 机器安装 Swift 6.1 以上（含 SwiftPM 和 Swift Testing）、Python 3 和 Bash 后，在根目录运行 `Scripts/test-portable`。脚本用本次检出的计数器和原测试文件建立临时包，另外复用版本编号与合成签名测试。它不加载系统桥接或图形框架。这些用例也在 Mac 的完整测试中，统计时只计一次。
 
-[候选工作流](../.github/workflows/candidate-macos.yml)仅在推送到 `codex/barspace-cloud` 后触发。标准 macOS 执行器使用 Xcode 27.3，解析锁定的 Sparkle，运行 `Scripts/build --standalone --release` 和 `Scripts/test`。AppKit 套件沿用串行执行。核对运行对应的提交、实际执行数量和条件跳过记录。工作流没有发行凭据，不上传应用包。
+[候选工作流](../.github/workflows/candidate-macos.yml)仅在推送到 `codex/barspace-cloud` 后触发。两台标准执行器分别使用 macOS 27 的 Xcode 27.3 和 macOS 26 的 Xcode 26.6，各自解析锁定的 Sparkle，运行 `Scripts/build --standalone --release` 和 `Scripts/test`。AppKit 套件沿用串行执行。核对运行对应的提交、实际执行数量和条件跳过记录。工作流没有发行凭据，不上传应用包。
 
 托管机上的采样和窗口用例只覆盖当次虚拟硬件、系统与显示环境。真实多屏、硬件读数、长期功耗、辅助功能和签名共享组仍要在相应环境验收。
 
