@@ -45,7 +45,7 @@ struct ShelfItem: Identifiable, Sendable, Codable {
     private(set) var id = UUID()
     let title: String
     let preview: String
-    fileprivate let content: Content
+    fileprivate var content: Content
     fileprivate weak var store: ShelfStore?
     // History membership and protection are independent. Both views refer to
     // this same id, payload and optional file backup.
@@ -112,6 +112,13 @@ struct ShelfItem: Identifiable, Sendable, Codable {
         case file(FileReference)
         case text(ShelfStorage.Payload)
         case image(ShelfStorage.Payload, String)
+
+        var payload: ShelfStorage.Payload? {
+            switch self {
+            case .file: nil
+            case .text(let body), .image(let body, _): body
+            }
+        }
 
         func same(as other: Content) -> Bool {
             switch (self, other) {
@@ -463,6 +470,12 @@ private struct ShelfReader: Sendable {
             var entry = candidate
             if let index = next.firstIndex(where: { $0.content.same(as: candidate.content) }) {
                 entry = next.remove(at: index)
+                // A digest can outlive its temporary file. Keep the row and its
+                // memberships, but let a new capture repair a missing payload.
+                if let old = entry.content.payload, !old.identity.available {
+                    guard candidate.content.payload?.identity.available == true else { return fail(.storage) }
+                    entry.content = candidate.content
+                }
             }
             entry.store = self
             if manual { entry.isPinned = true }
@@ -495,9 +508,13 @@ private struct ShelfReader: Sendable {
     func togglePin(_ id: UUID) {
         guard let index = items.firstIndex(where: { $0.id == id }), id != pinningID else { return }
         var entry = items[index]
-        if !entry.isPinned && entry.kind == .file && !entry.hasBackup {
-            saveBackup(id)
-            return
+        if !entry.isPinned, case .file(let source) = entry.content, !entry.hasBackup {
+            if !source.url.hasDirectoryPath {
+                saveBackup(id)
+                return
+            }
+            // Folders stay references in both groups. Never pin a replacement.
+            guard source.available else { fail(.file); return }
         }
         entry.isPinned.toggle()
         // Unpinning never destroys the user's last copy.
