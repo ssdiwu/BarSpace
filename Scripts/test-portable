@@ -1,0 +1,45 @@
+#!/bin/bash
+# Offline subset for Linux with Swift 6.1+ and Python 3.8+.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+export NO_COLOR=1
+work=$(mktemp -d "${TMPDIR:-/tmp}/barspace-portable.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+# Take both files from the current checkout, without loading the macOS targets.
+mkdir -p "$work/Sources/BarSpaceCore" "$work/Tests/BarSpaceTests"
+cp Modules/Sources/BarSpaceCore/Counters.swift "$work/Sources/BarSpaceCore/"
+cp Modules/Tests/BarSpaceTests/CounterTests.swift "$work/Tests/BarSpaceTests/"
+cat > "$work/Package.swift" <<'SWIFT'
+// swift-tools-version: 6.1
+import PackageDescription
+
+let package = Package(
+    name: "BarSpacePortable",
+    targets: [
+        .target(name: "BarSpaceCore"),
+        .testTarget(name: "BarSpaceTests", dependencies: ["BarSpaceCore"]),
+    ]
+)
+SWIFT
+
+swift test --package-path "$work" --jobs "${BARSPACE_JOBS:-3}" 2>&1 | tee "$work/swift.log"
+# A successful exit alone does not guarantee discovery or execution.
+for test in differential disablingAndSuspendingHaveDifferentEffectsOnTotals cpu; do
+    if ! grep -Fq "Test $test() passed" "$work/swift.log"; then
+        echo "Missing Swift Testing pass for SamplingTests.$test()" >&2
+        exit 1
+    fi
+done
+
+run_python_tests() {
+    python3 -B "Verification/$1.py" -v 2>&1 | tee "$work/$1.log"
+    if ! grep -Eq "^Ran $2 tests " "$work/$1.log" || ! grep -qx 'OK' "$work/$1.log"; then
+        echo "Expected $2 tests without skips in $1.py" >&2
+        exit 1
+    fi
+}
+
+run_python_tests test_build_number 7
+run_python_tests test_signing 4

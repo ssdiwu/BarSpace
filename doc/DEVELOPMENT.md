@@ -8,6 +8,14 @@
 
 [安装镜像脚本](../Scripts/package-dmg)使用 Python 3.11 以上及构建依赖 ds_store==1.3.4、mac_alias==2.2.4。参数依次为已签名应用、[背景](../design/Installer/Kitty.tiff)和新 DMG 路径。普通构建和测试不需要这些额外依赖。
 
+## 云端回归
+
+Linux 机器安装 Swift 6.1 以上（含 SwiftPM 和 Swift Testing）、Python 3 和 Bash 后，在根目录运行 `Scripts/test-portable`。脚本用本次检出的计数器和原测试文件建立临时包，另外复用版本编号与合成签名测试。它不加载系统桥接或图形框架。这些用例也在 Mac 的完整测试中，统计时只计一次。
+
+[候选工作流](../.github/workflows/candidate-macos.yml)仅在推送到 `codex/barspace-cloud` 后触发。标准 macOS 执行器使用 Xcode 27.3，解析锁定的 Sparkle，运行 `Scripts/build --standalone --release` 和 `Scripts/test`。AppKit 套件沿用串行执行。核对运行对应的提交、实际执行数量和条件跳过记录。工作流没有发行凭据，不上传应用包。
+
+托管机上的采样和窗口用例只覆盖当次虚拟硬件、系统与显示环境。真实多屏、硬件读数、长期功耗、辅助功能和签名共享组仍要在相应环境验收。
+
 ## 无团队构建
 
 不同副本共用标识和用量目录。已有栏间副本时，先取回存放栏内容，结束分享、擦拭和防休眠会话。若要替换应用，先从原版网络设置关闭后台统计，确认已注销后再退出。推荐在独立测试环境中操作。请在源码根目录执行：
