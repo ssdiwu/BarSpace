@@ -33,6 +33,8 @@ struct LocalPlugin: Codable, Identifiable, Equatable, Sendable {
         guard dir >= 0 else { throw LocalPluginError.files }
         defer { close(dir) }
         let data = try readFile("plugin.json", in: dir, limit: 4096)
+        // Foundation also detects UTF-16/32. Raw NULs are never valid in UTF-8 JSON.
+        guard !data.contains(0), String(data: data, encoding: .utf8) != nil else { throw LocalPluginError.files }
         guard let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let info = try? JSONDecoder().decode(Manifest.self, from: data) else { throw LocalPluginError.manifest }
         guard fields.count == (info.keywords == nil ? 8 : 9) else { throw LocalPluginError.unsupported }
