@@ -367,20 +367,37 @@ public struct History: Equatable, Sendable {
 
     public static let length: TimeInterval = 60
     public static let tracked: [Field] = [.cpuLoad, .memoryLoad, .diskRead, .diskWrite, .upload, .download, .level, .watts]
+    // Each tracked field belongs to one built-in plugin. Resolve it once per process.
+    private static let sources = tracked.compactMap { field in
+        PluginCatalog.all.first { $0.fields.contains(field) }.map { (field, $0.id) }
+    }
     public private(set) var table: [Field: [Sample]] = [:]
     public init() {}
 
     public mutating func add(_ readings: Readings, at now: TimeInterval, enabled: Set<PluginID>) {
         guard now.isFinite else { return }
-        let active = Set(enabled.flatMap { $0.manifest.fields })
-        for field in Self.tracked {
-            guard active.contains(field) else { table[field] = nil; continue }
-            var series = table[field] ?? []
-            if let last = series.last?.time, last >= now || now - last > 6 { series.removeAll(keepingCapacity: true) }
-            series.removeAll { $0.time < now - Self.length }
-            series.append(Sample(now, readings[field]))
-            table[field] = series
+        guard !enabled.isEmpty else { table.removeAll(); return }
+        for (field, plugin) in Self.sources {
+            guard enabled.contains(plugin) else { table[field] = nil; continue }
+            Self.append(Sample(now, readings[field]), to: &table[field, default: []])
         }
+    }
+
+    private static func append(_ sample: Sample, to series: inout [Sample]) {
+        let now = sample.time
+        if let last = series.last?.time, last >= now || now - last > 6 {
+            series.removeAll(keepingCapacity: true)
+        } else {
+            // Times increase strictly between resets. Only a prefix can expire.
+            let cutoff = now - length
+            let expired = series.prefix { $0.time < cutoff }.count
+            if expired > 0 {
+                // Detach shared storage at the current count before sliding the window.
+                series.reserveCapacity(series.count)
+                series.removeFirst(expired)
+            }
+        }
+        series.append(sample)
     }
 
     public mutating func discard(_ plugin: PluginID) {
