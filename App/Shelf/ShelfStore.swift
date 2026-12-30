@@ -287,8 +287,13 @@ private struct ShelfReader: Sendable {
     }
     var usedBytes: Int { cost(items) }
 
+    @ObservationIgnored private var activeReads = 0
     @ObservationIgnored private var activeCopies = 0
-    var updateBusy: Bool { pending != nil || pinningID != nil || screenshotPending || activeCopies > 0 }
+    var updateBusy: Bool { activeReads > 0 || pinningID != nil || screenshotPending || activeCopies > 0 }
+
+    #if BARSPACE_NATIVE_TESTS
+    @ObservationIgnored var onReadStaged: ((URL?) -> Void)?
+    #endif
 
     func hasContentAtRiskOnUpdate() -> Bool {
         retirePublication()
@@ -414,8 +419,17 @@ private struct ShelfReader: Sendable {
                 }
             }
             pending = job
-            defer { if generation == revision { pending = nil } }
+            // Cancellation detaches pending immediately. Every read still owns
+            // its staged files until it has inserted or discarded the batch.
+            activeReads += 1
+            defer {
+                if generation == revision { pending = nil }
+                activeReads -= 1
+            }
             let batch = try await job.value
+            #if BARSPACE_NATIVE_TESTS
+            onReadStaged?(batch.first?.stored)
+            #endif
             guard generation == revision, !Task.isCancelled, board.changeCount == change else {
                 discard(batch, keeping: [])
                 return manual && revision == generation ? fail(.changed) : false
