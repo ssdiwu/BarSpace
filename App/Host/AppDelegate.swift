@@ -42,6 +42,7 @@ struct HostSuspension {
         configureMenu()
         configureConnections()
         configureNotifications()
+        settings.updateDock()
         applyAppearance()
         status.update()
         island.layout()
@@ -57,6 +58,13 @@ struct HostSuspension {
     }
 
     private func configureConnections() {
+        settings.applyDockPolicy = { target in
+            guard NSApp.activationPolicy() != target else { return }
+            if target == .regular { NSApp.applicationIconImage = .barSpaceIcon }
+            if !NSApp.setActivationPolicy(target) {
+                NSLog("BarSpace could not apply activation policy %ld", target.rawValue)
+            }
+        }
         status.onClick = { [weak self] route, anchor in
             guard let self, !self.wipe.isRunning else { return }
             if self.panel.isVisible && self.model.panel == route && self.alternateAnchor == nil {
@@ -200,11 +208,6 @@ struct HostSuspension {
         settings.open()
     }
 
-    func returnToPanel(_ route: PanelRoute) {
-        settings.hide()
-        showPanel(route)
-    }
-
     func showPreview(_ route: PanelRoute, from anchor: MenuAnchor) {
         guard !asleep, !wipe.isRunning else { return }
         if panel.isVisible && model.panel == route { hidePanel(); return }
@@ -256,7 +259,8 @@ struct HostSuspension {
             settings.permissionDrag.dismiss()
             wipe.end(.interrupted)
         }
-        if previous.dock != current.dock || previous.appearance != current.appearance { applyAppearance() }
+        if previous.dock != current.dock { settings.updateDock() }
+        if previous.appearance != current.appearance { applyAppearance() }
         if let id = model.panel?.plugin, !current.isEnabled(id) { hidePanel() }
         status.update()
         if panel.isVisible, alternateAnchor == nil, let anchor = status.anchor(for: model.panel?.plugin) {
@@ -267,11 +271,6 @@ struct HostSuspension {
     func notice(_ info: IslandNotice) { island.present(info) }
 
     private func applyAppearance() {
-        let target: NSApplication.ActivationPolicy = model.prefs.dock ? .regular : .accessory
-        if NSApp.activationPolicy() != target {
-            if target == .regular { NSApp.applicationIconImage = .barSpaceIcon }
-            NSApp.setActivationPolicy(target)
-        }
         switch model.prefs.appearance {
         case .light: NSApp.appearance = NSAppearance(named: .aqua)
         case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)

@@ -47,6 +47,14 @@ import Observation
     let model: AppModel
     let permissionDrag = PermissionDragPanel()
     private var window: SettingsWindow?
+    // An open settings window can be minimized or hidden. Neither action closes it.
+    private var isOpen = false
+    var applyDockPolicy: ((NSApplication.ActivationPolicy) -> Void)?
+
+    func updateDock() {
+        applyDockPolicy?(isOpen && model.prefs.dock ? .regular : .accessory)
+    }
+
     private var detachedPairs: [Pair]?
     init(_ model: AppModel) { self.model = model }
 
@@ -59,6 +67,8 @@ import Observation
     func prepare() -> NSWindow {
         let target = window ?? makeWindow()
         window = target
+        isOpen = true
+        updateDock()
         target.navigation.afterImport = nil
         target.navigation.presenting = true
         if !(target.contentView is NSHostingView<SettingsRoot>) {
@@ -79,8 +89,7 @@ import Observation
         permissionDrag.dismiss()
         window?.navigation.presenting = false
         window?.orderOut(nil)
-        scheduleUnmount()
-        model.flush()
+        finishClosing()
     }
 
     func applicationVisibilityChanged(hidden: Bool) {
@@ -118,7 +127,12 @@ import Observation
     func windowWillClose(_ notification: Notification) {
         window?.navigation.presenting = false
         permissionDrag.dismiss()
-        model.settingsOrigin = nil
+        finishClosing()
+    }
+
+    private func finishClosing() {
+        isOpen = false
+        updateDock()
         model.settingsBack = nil
         scheduleUnmount()
         model.flush()
@@ -310,11 +324,6 @@ struct SettingsRoot: View {
             Text(model.page.title).font(.system(size: 20, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            if let returnTo = model.settingsOrigin {
-                Button { model.returnFromSettings() } label: {
-                    Label(L10n.format("Settings.window.return", returnTo.title), systemImage: "arrow.uturn.backward")
-                }.controlSize(.small)
-            }
             if model.page == .menu {
                 Button(L10n.text("Settings.window.resetPrompt")) { navigation.resetRequested = true }.controlSize(.small)
             } else if model.page == .island {

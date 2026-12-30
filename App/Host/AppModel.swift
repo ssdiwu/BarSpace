@@ -47,7 +47,6 @@ enum SettingsLink: CaseIterable {
 @MainActor protocol AppActions: AnyObject {
     func openSettings()
     func showPermissionDrag(_ destination: String)
-    func returnToPanel(_ route: PanelRoute)
     func showPanel(_ route: PanelRoute)
     func showPreview(_ route: PanelRoute, from anchor: MenuAnchor)
     func movePreview(_ route: PanelRoute, to anchor: MenuAnchor)
@@ -76,7 +75,11 @@ enum SettingsLink: CaseIterable {
     private(set) var recoveryRequired = false
     var errorMessage: String?
     var wipeMessage: String?
-    var page: SettingsPage = .menu
+    var page: SettingsPage = .menu {
+        didSet {
+            if page != oldValue { settingsBack = nil }
+        }
+    }
     var focusCommunity: String?
 
     func openCommunity(_ id: String) {
@@ -84,7 +87,6 @@ enum SettingsLink: CaseIterable {
         focusCommunity = id
         go(.plugins)
     }
-    var settingsOrigin: PanelRoute?
     var settingsBack: SettingsPage?
     var editMetric = PluginID.cpu
     var menuEditor = MenuEditor.order
@@ -341,32 +343,16 @@ enum SettingsLink: CaseIterable {
     func checkWipePermissions() { permissions = WipePermissions.current() }
     func refreshBatteryLimit() { Task { await sampler.refreshLimit() } }
 
-    func go(_ location: SettingsPage, edit: PluginID? = nil) {
+    /// Only an explicit link within Settings has a parent page.
+    func go(_ location: SettingsPage, edit: PluginID? = nil, back: SettingsPage? = nil) {
         if let edit, edit.isMetric { editMetric = edit; menuEditor = .individual }
-        if let panel {
-            settingsOrigin = panel
-            settingsBack = nil
-        } else if page != location {
-            settingsBack = location.section == .plugins && page.section == .plugins ? nil : page
-        }
         page = location
+        settingsBack = back == location ? nil : back
         actions?.openSettings()
     }
 
-    func directSettings() {
-        settingsBack = nil
-        settingsOrigin = nil
-        actions?.openSettings()
-    }
+    func directSettings() { go(page) }
 
-    func returnFromSettings() {
-        if let origin = settingsOrigin {
-            settingsOrigin = nil
-            settingsBack = nil
-            let available = origin.plugin.map(prefs.isEnabled) ?? true
-            actions?.returnToPanel(available ? origin : .overview)
-        }
-    }
     func reveal(_ route: PanelRoute) {
         if let id = route.plugin, !prefs.isEnabled(id) { return }
         actions?.showPanel(route)

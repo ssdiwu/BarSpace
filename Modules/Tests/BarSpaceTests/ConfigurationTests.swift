@@ -175,6 +175,85 @@ struct ConfigurationTests {
         }
     }
 
+    @Test func islandWingPreferences() throws {
+        let up = IslandContent(.network, field: .upload)
+        let down = IslandContent(.network, field: .download)
+        let cpu = IslandContent(.cpu)
+        let battery = IslandContent(.battery)
+        var prefs = Preferences()
+        #expect(prefs.leftReadings.isEmpty && prefs.rightReadings.isEmpty)
+        prefs.island.left = up
+        let legacy = try PreferencesFile(prefs).data()
+        #expect(!String(decoding: legacy, as: UTF8.self).contains("Extra"))
+        prefs = try PreferencesFile.decode(legacy)
+        #expect(prefs.leftReadings == [up])
+        prefs.leftReadings = [up, down, cpu, battery]
+        prefs.rightReadings = [battery, cpu]
+        #expect(prefs.leftReadings == [up, down, cpu])
+        prefs.show(.network, at: .island, false)
+        prefs.setEnabled(.battery, false)
+        prefs = try PreferencesFile.decode(PreferencesFile(prefs).data())
+        #expect(prefs.islandReadings(\.leftReadings) == [cpu])
+        #expect(prefs.islandReadings(\.rightReadings) == [cpu])
+        prefs.island.enabled = false
+        #expect(prefs.islandReadings(\.leftReadings).isEmpty)
+        prefs.island.enabled = true
+        prefs.show(.network, at: .island, true)
+        prefs.setEnabled(.battery, true)
+        #expect(prefs.islandReadings(\.leftReadings) == [up, down, cpu])
+        #expect(prefs.islandReadings(\.rightReadings) == [battery, cpu])
+        let stored = try PreferencesFile(prefs).data()
+        #expect(try PreferencesFile.decode(PreferencesFile(prefs).data(preserving: stored)) == prefs)
+        // v1 readers preserve top-level additions but reject unknown nested keys.
+        let root = try #require(JSONSerialization.jsonObject(with: stored) as? [String: Any])
+        let fields = try #require(root["preferences"] as? [String: Any])
+        let nested = try #require(fields["island"] as? [String: Any])
+        #expect(nested["leftExtra"] == nil && nested["rightExtra"] == nil)
+        #expect((fields["leftExtra"] as? [Any])?.count == 2)
+        #expect((fields["rightExtra"] as? [Any])?.count == 1)
+        let corrupt = String(decoding: stored, as: UTF8.self)
+            .replacingOccurrences(of: #""leftExtra":[{"#, with: #""leftExtra":[{"future":1,"#)
+        #expect(throws: (any Error).self) { try PreferencesFile.decode(Data(corrupt.utf8)) }
+        prefs.leftReadings.removeFirst()
+        #expect(prefs.island.left == down)
+        prefs.rightReadings = [battery, .init(.wechat), .init(.cpu, field: .level)]
+        prefs.normalize()
+        #expect(prefs.rightReadings == [battery, cpu])
+        prefs.leftReadings = []
+        #expect(prefs.island.left == nil && prefs.leftReadings.isEmpty)
+        let emptied = try PreferencesFile(prefs).data(preserving: stored)
+        #expect(try PreferencesFile.decode(emptied).leftReadings.isEmpty)
+    }
+
+    @Test func islandWingGeometry() {
+        let screen = CGRect(x: -1440, y: 0, width: 1440, height: 900)
+        for inset in [CGFloat(0), 24, 32] {
+            func plan(_ a: Int, _ b: Int) -> IslandGeometry {
+                IslandGeometry(screen: screen, topInset: inset,
+                    leading: CGRect(x: -1440, y: 868, width: 619, height: 32),
+                    trailing: CGRect(x: -620, y: 868, width: 620, height: 32),
+                    leftCount: a, rightCount: b, showMetrics: true, menuBarBottom: 868)
+            }
+            let blank = plan(0, 0)
+            let widths: [CGFloat] = inset == 0 ? [0, 55, 70, 116] : [1, 32, 70, 116]
+            for a in 0...3 {
+                for b in 0...3 {
+                    let g = plan(a, b)
+                    #expect(g.trigger == blank.trigger && g.expanded == blank.expanded)
+                    #expect(g.compact.minX + widths[a] == blank.exclusion.minX)
+                    #expect(g.compact.maxX - widths[b] == blank.exclusion.maxX)
+                    #expect(g.compact.height == blank.compact.height && screen.contains(g.compact))
+                    #expect(g.compact.maxY == (inset == 0 ? 868 : 900))
+                }
+            }
+        }
+        let narrow = CGRect(x: -224, y: 0, width: 224, height: 320)
+        let constrained = IslandGeometry(screen: narrow, topInset: 0, leading: nil, trailing: nil,
+                                         leftCount: 3, rightCount: 3, showMetrics: true)
+        #expect(narrow.contains(constrained.compact))
+        #expect(constrained.trigger == constrained.exclusion && constrained.trigger.width == 38)
+    }
+
     @Test func physicalNotchAndExternalScreenPlacement() {
         let screen = CGRect(x: -1512, y: 110, width: 1512, height: 982)
         let left = CGRect(x: screen.minX, y: screen.maxY - 32, width: 663, height: 32)

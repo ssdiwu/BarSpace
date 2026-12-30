@@ -5,6 +5,86 @@ import Testing
 
 @Suite("灵动岛同页存放栏", .serialized)
 @MainActor struct IslandInlineTests {
+    private func wingModel() throws -> AppModel {
+        _ = NSApplication.shared
+        let model = AppModel()
+        try #require(model.testing)
+        var sample = Readings()
+        sample.values = [.cpuLoad: 37, .memoryLoad: 68, .upload: 0, .download: 999_000_000,
+                         .watts: -102.3, .level: 100]
+        sample.battery.present = true
+        sample.battery.state = .reportedCharging
+        model.setBatteryPreview(sample, history: History())
+        model.change {
+            $0.leftReadings = [.init(.cpu), .init(.memory), .init(.battery, field: .level)]
+            $0.rightReadings = [.init(.network, field: .download), .init(.network, field: .upload),
+                                       .init(.battery, field: .watts)]
+        }
+        return model
+    }
+
+    @Test func compactWingLayouts() async throws {
+        let model = try wingModel()
+        defer { model.stop() }
+        let left = model.prefs.islandReadings(\.leftReadings)
+        let right = model.prefs.islandReadings(\.rightReadings)
+        try #require(left.count == 3 && right.count == 3)
+        for inset in [CGFloat(32), 0] {
+            for (a, b) in [(1, 1), (2, 2), (3, 3), (0, 3), (3, 1)] {
+                let plan = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1200, height: 800),
+                    topInset: inset, leading: CGRect(x: 0, y: 768, width: 512, height: 32),
+                    trailing: CGRect(x: 688, y: 768, width: 512, height: 32),
+                    leftCount: a, rightCount: b, showMetrics: true)
+                let view = IslandWings(model: model, left: Array(left.prefix(a)), right: Array(right.prefix(b)),
+                                       geometry: plan)
+                let host = NSHostingView(rootView: view.frame(height: plan.compact.height))
+                #expect(host.fittingSize.width == plan.compact.width)
+                try await NativeLayoutTests().draw(view, as: "Compact-\(Int(inset))-\(a)-\(b)", size: plan.compact.size)
+            }
+        }
+    }
+
+    @Test func compactWingSettings() async throws {
+        let model = try wingModel()
+        defer { model.stop() }
+        model.page = .island
+        model.islandInfo = L10n.text("UI.island.notched")
+        try await NativeLayoutTests().draw(SettingsRoot(model: model), as: "CompactSettings",
+                                           size: CGSize(width: 768, height: 600))
+        model.islandHasNotch = false
+        model.islandInfo = L10n.text("UI.island.overlay")
+        model.change {
+            $0.island.allowWithoutNotch = true
+            $0.leftReadings = [.init(.battery, field: .supply), .init(.cpu)]
+            $0.show(.network, at: .island, false)
+        }
+        #expect(model.prefs.islandReadings(\.rightReadings).map(\.field) == [.watts])
+        try await NativeLayoutTests().draw(SettingsRoot(model: model), as: "CompactSettingsHidden",
+                                           size: CGSize(width: 914, height: 706), dark: false)
+
+        let bounds = CGRect(x: 0, y: 0, width: 544, height: 1500)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let host = NSHostingView(rootView: VStack { IslandSettings(model: model) }
+            .environment(\.accessibilityEnabled, true))
+        host.sizingOptions = []
+        window.contentView = host
+        host.frame = bounds
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(90))
+        let name = L10n.format("Settings.island.add", L10n.text("Settings.island.left"))
+        let nodes = (host.accessibilityChildren() ?? []).map { $0 as AnyObject }
+        let add = try #require(nodes.first { $0.accessibilityLabel?() == name })
+        #expect(add.accessibilityRole?() == .button)
+        let right = model.prefs.rightReadings
+        _ = add.accessibilityPerformPress?()
+        try await Task.sleep(for: .milliseconds(90))
+        #expect(model.prefs.leftReadings.count == 3)
+        #expect(model.prefs.rightReadings == right)
+        #expect(!window.isVisible)
+    }
+
     @Test func centeredExpansionRestoresNormalSizingOnFinishAndInterruption() throws {
         guard #available(macOS 26, *) else { return }
         _ = NSApplication.shared

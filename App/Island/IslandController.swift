@@ -396,8 +396,8 @@ final class IslandTrackingView: NSView {
     private var targetFrame: CGRect?
     private var wings: IslandPanel?
     private var lastWings: IslandGeometry?
-    private var previousLeft: IslandContent?
-    private var previousRight: IslandContent?
+    private var previousLeft: [IslandContent] = []
+    private var previousRight: [IslandContent] = []
     private var display: NSScreen?
     private var waitingForMenu = false
     private var presentationObservation: NSKeyValueObservation?
@@ -484,14 +484,11 @@ final class IslandTrackingView: NSView {
             hide()
             return
         }
-        func offered(_ field: IslandContent?) -> IslandContent? {
-            guard let field, model.prefs.isShown(field.plugin, at: .island) else { return nil }
-            return field
-        }
-        let left = offered(settings.left), right = offered(settings.right)
+        let left = model.prefs.islandReadings(\.leftReadings)
+        let right = model.prefs.islandReadings(\.rightReadings)
         let plan = IslandGeometry(screen: screen.frame, topInset: screen.safeAreaInsets.top,
             leading: screen.auxiliaryTopLeftArea, trailing: screen.auxiliaryTopRightArea,
-            showLeft: left != nil, showRight: right != nil, showMetrics: !model.prefs.islandItems.isEmpty,
+            leftCount: left.count, rightCount: right.count, showMetrics: !model.prefs.islandItems.isEmpty,
             menuBarBottom: screen.visibleFrame.maxY)
         if model.islandHasNotch != plan.notched { model.islandHasNotch = plan.notched }
         guard plan.notched || settings.allowWithoutNotch else {
@@ -576,7 +573,7 @@ final class IslandTrackingView: NSView {
             if !NSApp.currentSystemPresentationOptions.contains(.fullScreen) { layout() }
             return
         }
-        if wings?.isVisible == true || state.left != nil || state.right != nil { updateWings() }
+        if wings?.isVisible == true || !state.left.isEmpty || !state.right.isEmpty { updateWings() }
     }
 
     private var interactionFrame: CGRect? {
@@ -727,7 +724,7 @@ final class IslandTrackingView: NSView {
 
     private func updateWings() {
         guard let region = state.geometry, !suppressed, !state.dropActive, state.phase == .resting,
-              panel?.isVisible == true, state.left != nil || state.right != nil else {
+              panel?.isVisible == true, !state.left.isEmpty || !state.right.isEmpty else {
             if wings?.isVisible == true { wings?.orderOut(nil) }
             return
         }
@@ -804,8 +801,8 @@ final class IslandTrackingView: NSView {
         targetFrame = nil
         display = nil
         state.geometry = nil
-        state.left = nil
-        state.right = nil
+        state.left = []
+        state.right = []
         lastWings = nil
         wings?.contentView = nil
     }

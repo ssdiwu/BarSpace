@@ -280,7 +280,7 @@ struct PluginDetail: View {
                 Divider()
                 JumpRow(text: L10n.text("Settings.plugins.menuStyle"), symbol: "menubar.rectangle",
                         detail: model.prefs.paired(id) ? L10n.text("Settings.plugins.paired") : L10n.text("Settings.plugins.standalone")) {
-                    model.go(.menu, edit: id)
+                    model.go(.menu, edit: id, back: .plugin(id))
                 }.padding(.vertical, 5)
             }
             if id == .battery {

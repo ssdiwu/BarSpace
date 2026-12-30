@@ -22,6 +22,14 @@ public struct IslandGeometry: Sendable, Equatable {
     public init(screen: CGRect, topInset: CGFloat, leading: CGRect?, trailing: CGRect?,
                 showLeft: Bool, showRight: Bool, showMetrics: Bool, showActions: Bool = true,
                 menuBarBottom: CGFloat? = nil) {
+        self.init(screen: screen, topInset: topInset, leading: leading, trailing: trailing,
+                  leftCount: showLeft ? 1 : 0, rightCount: showRight ? 1 : 0,
+                  showMetrics: showMetrics, showActions: showActions, menuBarBottom: menuBarBottom)
+    }
+
+    public init(screen: CGRect, topInset: CGFloat, leading: CGRect?, trailing: CGRect?,
+                leftCount: Int, rightCount: Int, showMetrics: Bool, showActions: Bool = true,
+                menuBarBottom: CGFloat? = nil) {
         self.screen = screen
         let hasCamera = topInset >= 24 && (leading?.width ?? 0) > 0 && (trailing?.width ?? 0) > 0 &&
             (trailing?.minX ?? 0) - (leading?.maxX ?? 0) > 48
@@ -41,9 +49,19 @@ public struct IslandGeometry: Sendable, Equatable {
         let menuEdge = menuBarBottom ?? (screen.maxY - max(24, topInset))
         let top = hasCamera ? screen.maxY : min(menuEdge, screen.maxY)
         exclusion = CGRect(x: middle - safeWidth / 2, y: top - head, width: safeWidth, height: head)
-        let side: CGFloat = hasCamera ? 32 : 55
-        left = showLeft ? side : hasCamera ? 1 : 0
-        right = showRight ? side : hasCamera ? 1 : 0
+        // Size for the selection, never the live sample. A short display still
+        // reserves the full camera interval and the original centre hit target.
+        func wing(_ count: Int, room: CGFloat) -> CGFloat {
+            let desired: CGFloat = switch count {
+            case ...0: hasCamera ? 1 : 0
+            case 1: hasCamera ? 32 : 55
+            case 2: 70
+            default: 116
+            }
+            return min(desired, max(0, room))
+        }
+        left = wing(leftCount, room: exclusion.minX - screen.minX)
+        right = wing(rightCount, room: screen.maxX - exclusion.maxX)
         compact = CGRect(x: exclusion.minX - left, y: top - head - (hasCamera ? 2 : 0),
                          width: safeWidth + left + right, height: head + (hasCamera ? 2 : 0))
         // The side readings stay in a passive window on either kind of display.

@@ -22,7 +22,7 @@
 "Settings.general.reduced" = "Reduce Transparency is on in System Settings.";
 "Settings.general.appearance" = "Appearance";
 "Settings.general.dock" = "Show %@ in the Dock";
-"Settings.general.dockNote" = "You can still open Settings from the menu bar when this is off.";
+"Settings.general.dockNote" = "Show the icon while Settings is open, including when minimized. Turn this off to keep it hidden.";
 "Settings.general.itemCount" = "Items: %ld";
 "Settings.general.links" = "Quick Links";
 "Settings.general.login" = "Open at login";
@@ -38,7 +38,9 @@
 "Settings.island.alertsNote" = "Only results are shown. Chat titles, messages, and file paths stay hidden.";
 "Settings.island.blank" = "Leave blank";
 "Settings.island.collapsed" = "When Collapsed";
-"Settings.island.collapsedNote" = "Choose a reading for each side or leave it blank. Both sides let clicks through and move aside as the pointer approaches the menu bar.";
+"Settings.island.collapsedNote" = "Leave either side blank or show up to three readings. Use + to add one and the item menu to remove it. Both sides let clicks through and move aside as the pointer approaches.";
+"Settings.island.add" = "Add a reading on the %@";
+"Settings.island.remove" = "Remove reading";
 "Settings.island.expanded" = "When Expanded";
 "Settings.island.expandedNote" = "Move items up or down to reorder them. Hiding an item here also temporarily hides its readings on either side.";
 "Settings.island.fade" = "Notch fade";
@@ -232,7 +234,6 @@
 "Settings.window.resetNote" = "This resets the selection, order, pairs, and styles. Disabled plugins stay disabled.";
 "Settings.window.resetPrompt" = "Restore Defaults…";
 "Settings.window.resetTitle" = "Restore menu bar defaults?";
-"Settings.window.return" = "Return to %@";
 "Settings.window.search" = "Find plugins or metrics";
 "Settings.window.subtitle" = "Settings";
 "Settings.window.title" = "BarSpace Settings";

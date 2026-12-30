@@ -35,6 +35,25 @@ public struct Preferences: Codable, Equatable, Sendable {
     /// Padding above the minimum width. A zero value always fits tightly.
     public var extraWidth = 0
     public var island = IslandPreferences()
+    // Older releases validate the nested island object strictly. Unknown top-level
+    // preferences survive their read/modify/write cycle, so keep extra slots here.
+    private var leftExtra: [IslandContent]?
+    private var rightExtra: [IslandContent]?
+
+    public var leftReadings: [IslandContent] {
+        get { [island.left].compactMap { $0 } + (leftExtra ?? []) }
+        set { island.left = newValue.first; leftExtra = Self.extra(newValue) }
+    }
+
+    public var rightReadings: [IslandContent] {
+        get { [island.right].compactMap { $0 } + (rightExtra ?? []) }
+        set { island.right = newValue.first; rightExtra = Self.extra(newValue) }
+    }
+
+    private static func extra(_ items: [IslandContent]) -> [IslandContent]? {
+        items.count > 1 ? Array(items.prefix(IslandPreferences.wingLimit).dropFirst()) : nil
+    }
+
     public var wipeDuration = WipeDuration.minute
     public var awakeMode = AwakeMode.system
     /// Only an explicit zero means until stopped manually. Preserve out-of-range
@@ -79,6 +98,8 @@ public struct Preferences: Codable, Equatable, Sendable {
         if c.contains(.networkWidth) { networkWidth = try c.decode(NetworkWidth.self, forKey: .networkWidth) }
         if c.contains(.extraWidth) { extraWidth = try c.decode(Int.self, forKey: .extraWidth) }
         if c.contains(.island) { island = try c.decode(IslandPreferences.self, forKey: .island) }
+        if c.contains(.leftExtra) { leftExtra = try c.decode([IslandContent].self, forKey: .leftExtra) }
+        if c.contains(.rightExtra) { rightExtra = try c.decode([IslandContent].self, forKey: .rightExtra) }
         if c.contains(.wipeDuration) { wipeDuration = try c.decode(WipeDuration.self, forKey: .wipeDuration) }
         if c.contains(.awakeMode) { awakeMode = try c.decode(AwakeMode.self, forKey: .awakeMode) }
         if c.contains(.awakeMinutes) { awakeMinutes = try c.decode(Int.self, forKey: .awakeMinutes) }
@@ -140,6 +161,11 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var visibleMetrics: [PluginID] { order.filter { isShown($0, at: .menu) } }
     public var overviewItems: [PluginID] { order.filter { isShown($0, at: .overview) } }
     public var islandItems: [PluginID] { island.order.filter { isShown($0, at: .island) } }
+
+    public func islandReadings(_ key: KeyPath<Preferences, [IslandContent]>) -> [IslandContent] {
+        guard island.enabled else { return [] }
+        return self[keyPath: key].filter { isShown($0.plugin, at: .island) }
+    }
 
     /// Includes the hidden half of each pair. Reordering and hiding commute.
     public var blocks: [[PluginID]] {
@@ -277,6 +303,8 @@ public struct Preferences: Codable, Equatable, Sendable {
             }
         }
         island.normalize()
+        if leftExtra != nil { leftReadings = leftReadings.compactMap(IslandPreferences.valid) }
+        if rightExtra != nil { rightReadings = rightReadings.compactMap(IslandPreferences.valid) }
     }
 }
 
@@ -387,6 +415,7 @@ public struct PreferencesFile: Codable, Sendable {
             "singles": .pluginMap(.object(["mark": .leaf, "first": .leaf, "second": .leaf, "vertically": .leaf,
                                            "unit": .leaf, "hideText": .leaf, "dial": dial]), metricsOnly: true),
             "pairs": .array(.object(["top": .leaf, "bottom": .leaf])),
+            "leftExtra": .array(wing), "rightExtra": .array(wing),
             "island": .object(["enabled": .leaf, "hover": .leaf, "feedback": .leaf, "allowWithoutNotch": .leaf,
                                "left": wing, "right": wing, "onPowerChange": .leaf, "onChargeLimit": .leaf,
                                "onCopySuccess": .leaf, "onCopyFailure": .leaf, "order": .leaf])

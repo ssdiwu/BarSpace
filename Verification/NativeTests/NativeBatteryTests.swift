@@ -17,7 +17,6 @@ import BarSpaceCore
         func openSettings() { Issue.record("不应打开设置") }
         func showPermissionDrag(_ destination: String) { Issue.record("不应请求权限") }
         func startWipe(_ duration: WipeDuration) { Issue.record("不应启动擦拭") }
-        func returnToPanel(_ route: PanelRoute) { Issue.record("不应从设置返回") }
         func showPreview(_ route: PanelRoute, from anchor: MenuAnchor) { Issue.record("不应打开预览") }
         func movePreview(_ route: PanelRoute, to anchor: MenuAnchor) {}
         func didSample() { Issue.record("不应启动采样") }

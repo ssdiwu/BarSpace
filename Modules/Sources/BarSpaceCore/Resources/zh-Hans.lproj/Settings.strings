@@ -22,7 +22,7 @@
 "Settings.general.reduced" = "系统已开启「减少透明度」。";
 "Settings.general.appearance" = "外观";
 "Settings.general.dock" = "在程序坞显示%@";
-"Settings.general.dockNote" = "关闭后仍可从菜单栏进入设置。";
+"Settings.general.dockNote" = "仅在设置窗口打开时显示，最小化时保留。关闭此选项后始终隐藏。";
 "Settings.general.itemCount" = "%ld 项";
 "Settings.general.links" = "常用入口";
 "Settings.general.login" = "登录时启动";
@@ -38,7 +38,9 @@
 "Settings.island.alertsNote" = "只显示结果，不出现聊天标题、正文或路径。";
 "Settings.island.blank" = "留空";
 "Settings.island.collapsed" = "收起时";
-"Settings.island.collapsedNote" = "可分别留空或选择读数。两侧不拦截点击，指针靠近时会让出菜单栏。";
+"Settings.island.collapsedNote" = "每侧可留空或显示 1 至 3 个读数。点加号添加，从项目菜单移除。两侧点击透传，指针靠近时让出菜单栏。";
+"Settings.island.add" = "在%@添加读数";
+"Settings.island.remove" = "移除此读数";
 "Settings.island.expanded" = "展开内容";
 "Settings.island.expandedNote" = "上下调整显示顺序。关闭项目在这里的显示后，两侧相应读数也会暂时隐藏。";
 "Settings.island.fade" = "刘海渐变";
@@ -232,7 +234,6 @@
 "Settings.window.resetNote" = "会恢复勾选、排序、合排和样式，已停用的插件仍然保持停用。";
 "Settings.window.resetPrompt" = "恢复默认…";
 "Settings.window.resetTitle" = "恢复菜单栏默认显示？";
-"Settings.window.return" = "回到%@";
 "Settings.window.search" = "搜索插件或读数";
 "Settings.window.subtitle" = "BarSpace";
 "Settings.window.title" = "栏间 · BarSpace 设置";

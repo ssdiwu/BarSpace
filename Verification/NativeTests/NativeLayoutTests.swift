@@ -12,8 +12,8 @@ import BarSpaceTransfer
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    private func draw<V: View>(_ screen: V, as filename: String, size: CGSize,
-                               dark: Bool = true) async throws {
+    func draw<V: View>(_ screen: V, as filename: String, size: CGSize,
+                       dark: Bool = true) async throws {
         let root = project.appendingPathComponent(".build/NativeViews", isDirectory: true)
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -388,7 +388,7 @@ import BarSpaceTransfer
         }
         model.go(.plugin(.network))
         model.panel = nil
-        #expect(model.settingsOrigin == .detail(.network) && model.page == .plugin(.network))
+        #expect(model.settingsBack == nil && model.page == .plugin(.network))
         try await draw(SettingsRoot(model: model), as: "Network-month-details", size: .init(width: 768, height: 536))
         model.binding(\.usagePeriod).wrappedValue = .last24Hours
         try await draw(SettingsRoot(model: model), as: "Network-hour-details", size: .init(width: 914, height: 706), dark: false)

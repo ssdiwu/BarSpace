@@ -16,7 +16,6 @@ private final class CursorEvents: @unchecked Sendable {
 @MainActor private final class HostObserver: AppActions {
     var openings = 0
     var routes: [PanelRoute] = []
-    var returns: [PanelRoute] = []
     var wipes: [WipeDuration] = []
     var notices: [IslandNotice] = []
     var changes = 0
@@ -24,7 +23,6 @@ private final class CursorEvents: @unchecked Sendable {
 
     func openSettings() { openings += 1 }
     func showPermissionDrag(_ destination: String) { Issue.record("本组导航不应打开权限浮条") }
-    func returnToPanel(_ route: PanelRoute) { returns.append(route) }
     func showPanel(_ route: PanelRoute) { routes.append(route) }
     func showPreview(_ route: PanelRoute, from anchor: MenuAnchor) { routes.append(route) }
     func movePreview(_ route: PanelRoute, to anchor: MenuAnchor) {}
@@ -93,7 +91,7 @@ private final class CursorEvents: @unchecked Sendable {
         #expect(!model.usageReport().summary.recorded)
     }
 
-    @Test func networkPanelAccessibilityAndReturn() async throws {
+    @Test func networkPanelAccessibilityAndSettings() async throws {
         _ = NSApplication.shared
         let model = AppModel()
         let host = HostObserver()
@@ -134,10 +132,10 @@ private final class CursorEvents: @unchecked Sendable {
         #expect(panel.makeFirstResponder(picker))
         #expect(!panel.isVisible)
         NetworkUsageView(model: model, details: false).openDetails()
-        #expect(model.page == .plugin(.network) && model.settingsOrigin == .detail(.network))
-        model.returnFromSettings()
-        #expect(host.returns == [.detail(.network)])
+        #expect(model.page == .plugin(.network) && model.settingsBack == nil)
+        #expect(host.openings == 1 && host.routes.isEmpty)
         controller.close()
+        #expect(model.panel == nil)
         let end = Date()
         model.previewUsage(.init(date: end.addingTimeInterval(-3), uptime: 0, counters: ["en0": .init(0, 0)]))
         model.previewUsage(.init(date: end, uptime: 3, counters: ["en0": .init(15, 18)]))
@@ -312,7 +310,7 @@ private final class CursorEvents: @unchecked Sendable {
         #expect(sequence.events == ["picker"])
     }
 
-    @Test func panelReturnHonorsDisableAndKeepsStyles() throws {
+    @Test func panelSettingsKeepStylesWithoutReopeningDisabledPlugins() throws {
         let model = AppModel()
         try #require(model.testing)
         defer { model.stop() }
@@ -321,9 +319,8 @@ private final class CursorEvents: @unchecked Sendable {
         model.panel = .detail(.battery)
         model.go(.plugin(.battery))
         model.panel = nil
-        #expect(model.settingsOrigin == .detail(.battery))
-        model.returnFromSettings()
-        #expect(host.returns == [.detail(.battery)])
+        #expect(model.page == .plugin(.battery) && model.settingsBack == nil)
+        #expect(host.routes.isEmpty && host.openings == 1)
         model.panel = .detail(.network)
         model.go(.menu, edit: .network)
         model.panel = nil
@@ -340,8 +337,7 @@ private final class CursorEvents: @unchecked Sendable {
         model.shown(.network, .menu).wrappedValue = true
         model.enabled(.network).wrappedValue = false
         #expect(model.status(.network) == .off)
-        model.returnFromSettings()
-        #expect(host.returns == [.detail(.battery), .overview])
+        #expect(model.panel == nil && host.routes.isEmpty)
         model.reveal(.detail(.network))
         #expect(host.routes.isEmpty)
         model.enabled(.network).wrappedValue = true
@@ -350,8 +346,56 @@ private final class CursorEvents: @unchecked Sendable {
         #expect(host.routes == [.detail(.network)])
         model.binding(\.wipeDuration).wrappedValue = .twoMinutes
         #expect(host.wipes.isEmpty && host.openings == 2)
-        #expect(model.settingsOrigin == nil && model.settingsBack == nil)
+        #expect(model.settingsBack == nil)
         #expect(model.prefs.wipeDuration == .twoMinutes)
+    }
+
+    @Test func settingsWindowOwnsDockAndNeverRestoresAPanel() throws {
+        _ = NSApplication.shared
+        let model = AppModel()
+        try #require(model.testing)
+        let host = HostObserver()
+        model.actions = host
+        let controller = SettingsController(model)
+        var policies: [NSApplication.ActivationPolicy] = []
+        controller.applyDockPolicy = { policies.append($0) }
+        defer { model.stop() }
+        model.binding(\.dock).wrappedValue = true
+        controller.updateDock()
+        #expect(policies == [.accessory])
+        model.panel = .detail(.battery)
+        model.go(.plugin(.battery))
+        model.panel = nil
+        let window = controller.prepare()
+        #expect(!window.isVisible && policies.last == .regular)
+        #expect(model.settingsBack == nil)
+        model.go(.menu, edit: .battery, back: .plugin(.battery))
+        #expect(model.settingsBack == .plugin(.battery))
+        model.page = .plugin(.battery) // The settings button inside the single-item editor.
+        #expect(model.settingsBack == nil)
+        model.go(.menu, edit: .battery, back: .plugin(.battery))
+        #expect(model.settingsBack == .plugin(.battery))
+        controller.windowDidMiniaturize(Notification(name: NSWindow.didMiniaturizeNotification, object: window))
+        controller.applicationVisibilityChanged(hidden: true)
+        controller.updateDock()
+        #expect(policies.last == .regular)
+        window.performClose(nil)
+        #expect(model.settingsBack == nil && policies.last == .accessory)
+        #expect(model.prefs.dock && model.panel == nil && host.routes.isEmpty)
+        model.directSettings()
+        #expect(controller.prepare() === window)
+        #expect(policies.last == .regular)
+        model.binding(\.dock).wrappedValue = false
+        controller.updateDock()
+        #expect(policies.last == .accessory)
+        window.close()
+        model.settingsBack = .general
+        model.go(.island)
+        #expect(model.settingsBack == nil)
+        _ = controller.prepare()
+        #expect(policies.last == .accessory)
+        window.close()
+        #expect(policies.last == .accessory && host.routes.isEmpty)
     }
 
     @Test func settingsDiscardOnlyDisabledMetricsBeforeReenabling() throws {

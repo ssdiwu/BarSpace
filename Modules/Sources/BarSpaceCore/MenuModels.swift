@@ -277,6 +277,7 @@ public struct IslandPreferences: Codable, Equatable, Sendable {
     public var allowWithoutNotch = false
     public var left: IslandContent?
     public var right: IslandContent?
+    public static let wingLimit = 3
     public var onPowerChange = true
     public var onChargeLimit = true
     public var onCopySuccess = false
@@ -287,11 +288,12 @@ public struct IslandPreferences: Codable, Equatable, Sendable {
     public mutating func normalize() {
         var seen = Set<PluginID>()
         order = (order + PluginID.metrics).filter { $0.isMetric && seen.insert($0).inserted }
-        func valid(_ value: IslandContent?) -> IslandContent? {
-            guard let value, value.plugin.isMetric else { return nil }
-            return value.plugin.manifest.fields.contains(value.field) ? value : IslandContent(value.plugin)
-        }
-        left = valid(left)
-        right = valid(right)
+        left = left.flatMap(Self.valid)
+        right = right.flatMap(Self.valid)
+    }
+
+    static func valid(_ value: IslandContent) -> IslandContent? {
+        guard value.plugin.isMetric else { return nil }
+        return value.plugin.manifest.fields.contains(value.field) ? value : IslandContent(value.plugin)
     }
 }

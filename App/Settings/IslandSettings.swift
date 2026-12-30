@@ -7,20 +7,20 @@ struct IslandSettings: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            let config = model.prefs.island
             ZStack(alignment: .top) {
                 LinearGradient(colors: [Color(red: 0.12, green: 0.20, blue: 0.31),
                                         Color(red: 0.26, green: 0.35, blue: 0.47)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
-                let left = preview(config.left)
-                let right = preview(config.right)
+                let left = model.prefs.islandReadings(\.leftReadings)
+                let right = model.prefs.islandReadings(\.rightReadings)
                 let size = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1200, height: 800),
                     topInset: model.islandHasNotch ? 32 : 0,
                     leading: CGRect(x: 0, y: 768, width: 512, height: 32),
                     trailing: CGRect(x: 688, y: 768, width: 512, height: 32),
-                    showLeft: left != nil, showRight: right != nil, showMetrics: true)
+                    leftCount: left.count, rightCount: right.count, showMetrics: true)
                 IslandWings(model: model, left: left, right: right, geometry: size)
                     .frame(width: size.compact.width, height: size.compact.height)
+                    .offset(x: (size.right - size.left) / 2)
                 Text(model.islandInfo)
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.85)).padding(.top, 46)
@@ -29,9 +29,9 @@ struct IslandSettings: View {
         }
         Group {
             SettingSection(L10n.text("Settings.island.collapsed"), note: L10n.text("Settings.island.collapsedNote")) {
-                wing(L10n.text("Settings.island.left"), \.island.left)
+                wing(L10n.text("Settings.island.left"), \.leftReadings)
                 Divider()
-                wing(L10n.text("Settings.island.right"), \.island.right)
+                wing(L10n.text("Settings.island.right"), \.rightReadings)
             }
             SettingSection(L10n.text("Settings.island.interaction")) {
                 SwitchLine(L10n.text("Settings.island.hover"), note: L10n.text("Settings.island.hoverNote"), value: model.binding(\.island.hover))
@@ -97,32 +97,58 @@ struct IslandSettings: View {
         }.disabled(!model.prefs.island.enabled)
     }
 
-    private func preview(_ value: IslandContent?) -> IslandContent? {
-        guard let value, model.prefs.isShown(value.plugin, at: .island), model.prefs.island.enabled else { return nil }
-        return value
-    }
-
-    private func wing(_ label: String, _ key: WritableKeyPath<Preferences, IslandContent?>) -> some View {
-        let value = model.prefs[keyPath: key]
+    private func wing(_ side: String, _ key: WritableKeyPath<Preferences, [IslandContent]>) -> some View {
+        let items = model.prefs[keyPath: key]
         let visible = model.prefs.islandItems
-        let hidden = value.map { !visible.contains($0.plugin) } ?? false
-        return SettingLine(label, note: hidden ? L10n.text("Settings.island.unavailable") : nil) {
-            Picker(L10n.format("Settings.itemAt", label), selection: Binding(get: { value?.plugin }, set: { selected in
-                model.change { $0[keyPath: key] = selected.map { IslandContent($0) } }
-            })) {
-                Text(L10n.text("Settings.island.blank")).tag(PluginID?.none)
-                if hidden, let value { Text(L10n.format("Settings.island.hidden", value.plugin.title)).tag(Optional(value.plugin)) }
-                ForEach(visible) { id in Text(id.title).tag(Optional(id)) }
-            }.labelsHidden().frame(width: 147)
-            if let value {
-                Picker(L10n.format("Settings.readingAt", label), selection: Binding(get: { value.field }, set: { field in
-                    model.change { $0[keyPath: key] = IslandContent(value.plugin, field: field) }
+        return ForEach(0..<max(1, items.count), id: \.self) { index in
+            let label = items.count > 1 ? "\(side) \(index + 1)" : side
+            let value = items.indices.contains(index) ? items[index] : nil
+            let hidden = value.map { !visible.contains($0.plugin) } ?? false
+            SettingLine(label, note: hidden ? L10n.text("Settings.island.unavailable") : nil) {
+                Picker(L10n.format("Settings.itemAt", label), selection: Binding(get: { value?.plugin }, set: { selected in
+                    model.change { prefs in
+                        guard prefs[keyPath: key] == items else { return }
+                        if let selected {
+                            if value == nil { prefs[keyPath: key].append(IslandContent(selected)) }
+                            else if value?.plugin != selected { prefs[keyPath: key][index] = IslandContent(selected) }
+                        } else if value != nil {
+                            prefs[keyPath: key].remove(at: index)
+                        }
+                    }
                 })) {
-                    ForEach(value.plugin.manifest.fields) { field in Text(field.title).tag(field) }
-                }.labelsHidden().frame(width: 159)
+                    Text(L10n.text(items.count > 1 ? "Settings.island.remove" : "Settings.island.blank")).tag(PluginID?.none)
+                    if hidden, let value { Text(L10n.format("Settings.island.hidden", value.plugin.title)).tag(Optional(value.plugin)) }
+                    ForEach(visible) { id in Text(id.title).tag(Optional(id)) }
+                }.labelsHidden().frame(width: 147)
+                .accessibilityLabel(L10n.format("Settings.itemAt", label))
+                if let value {
+                    Picker(L10n.format("Settings.readingAt", label), selection: Binding(get: { value.field }, set: { field in
+                        model.change { prefs in
+                            guard prefs[keyPath: key] == items else { return }
+                            prefs[keyPath: key][index] = IslandContent(value.plugin, field: field)
+                        }
+                    })) {
+                        ForEach(value.plugin.manifest.fields) { field in Text(field.title).tag(field) }
+                    }.labelsHidden().frame(width: 159)
+                    .accessibilityLabel(L10n.format("Settings.readingAt", label))
+                }
+                if index == items.count - 1, items.count < IslandPreferences.wingLimit, !visible.isEmpty {
+                    SmallIcon(L10n.format("Settings.island.add", side), "plus.circle") {
+                        model.change { prefs in
+                            guard prefs[keyPath: key] == items else { return }
+                            let options = visible.flatMap { id in id.manifest.fields.map { IslandContent(id, field: $0) } }
+                            if let next = options.first(where: { !items.contains($0) }) {
+                                prefs[keyPath: key].append(next)
+                            }
+                        }
+                    }
+                } else {
+                    Color.clear.frame(width: 25, height: 1)
+                }
             }
         }
     }
+
     private func swap(_ id: PluginID, _ change: Int) {
         model.change { prefs in
             guard let i = prefs.island.order.firstIndex(of: id),

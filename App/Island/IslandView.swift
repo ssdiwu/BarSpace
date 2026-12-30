@@ -10,22 +10,20 @@ enum IslandPhase: Equatable {
 /// pointer events and steps aside near native overflow controls.
 struct IslandWings: View {
     let model: AppModel
-    let left: IslandContent?
-    let right: IslandContent?
+    let left: [IslandContent]
+    let right: [IslandContent]
     let geometry: IslandGeometry
 
     var body: some View {
         HStack(spacing: 0) {
+            side(left, width: geometry.left, leading: true)
             if geometry.notched {
-                reading(left, width: geometry.left)
-                Spacer(minLength: 0)
-                reading(right, width: geometry.right)
+                Color.clear.frame(width: geometry.exclusion.width)
             } else {
-                wing(left).frame(width: geometry.left)
                 Capsule().fill(.white.opacity(0.65)).frame(width: 22, height: 3)
                     .frame(width: geometry.exclusion.width)
-                wing(right).frame(width: geometry.right)
             }
+            side(right, width: geometry.right, leading: false)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black, in: UnevenRoundedRectangle(bottomLeadingRadius: 11, bottomTrailingRadius: 11))
@@ -33,47 +31,98 @@ struct IslandWings: View {
         .allowsHitTesting(false)
     }
 
-    @ViewBuilder private func wing(_ content: IslandContent?) -> some View {
-        if let content {
-            let field = content.field
-            HStack(spacing: 3) {
-                Image(systemName: field.direction == nil ? content.plugin.symbol : field.direction == "↑" ? "arrow.up" : "arrow.down")
-                    .font(.system(size: 10, weight: .medium)).foregroundStyle(content.plugin.tint)
-                Text(model.readings.string(field, mode: .compact))
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .monospacedDigit().minimumScaleFactor(0.65).lineLimit(1)
+    private func side(_ items: [IslandContent], width: CGFloat, leading: Bool) -> some View {
+        Group {
+            if items.count >= 2 {
+                let third = items.count == 3 ? min(51, width * 0.44) : 0
+                HStack(spacing: 0) {
+                    if leading, third > 0 { reading(items[2], width: third) }
+                    VStack(alignment: .leading, spacing: geometry.compact.height >= 30 ? 2 : 0) {
+                        row(items[0])
+                        row(items[1])
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(width: max(0, width - third))
+                    .clipped()
+                    .overlay(alignment: leading ? .leading : .trailing) {
+                        if third > 0 {
+                            Color.white.opacity(0.25).frame(width: 0.5, height: 16)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    if !leading, third > 0 { reading(items[2], width: third) }
+                }
+            } else if let item = items.first {
+                if geometry.notched {
+                    reading(item, width: width)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        wing(item).fixedSize()
+                        reading(item, width: width)
+                    }.frame(width: width)
+                }
+            } else {
+                Color.clear
             }
-            .padding(.horizontal, 3)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(L10n.format("UI.island.metric", content.plugin.title, field.title))
-            .accessibilityValue(model.readings.menuAccessibilityValue(field))
-        } else { Color.clear }
+        }
+        .frame(width: width).clipped()
     }
 
-    @ViewBuilder private func reading(_ value: IslandContent?, width: CGFloat) -> some View {
-        if let value {
-            let key = value.field
-            let name = key.direction.map { $0 == "↑" ? "arrow.up" : "arrow.down" } ?? value.plugin.symbol
-            VStack(spacing: 1) {
-                Image(systemName: name).font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(value.plugin.tint).frame(height: 11)
-                Text(model.readings.string(key, mode: .compact))
-                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white).monospacedDigit().lineLimit(1).minimumScaleFactor(0.57)
-            }
-            .padding(.horizontal, 2).frame(width: width)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(value.plugin.title + key.title)
-            .accessibilityValue(model.readings.menuAccessibilityValue(key))
+    private func row(_ item: IslandContent) -> some View {
+        let field = item.field
+        let symbol = field.direction.map { $0 == "↑" ? "arrow.up" : "arrow.down" } ?? item.plugin.symbol
+        return HStack(spacing: 3) {
+            Image(systemName: symbol)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(item.plugin.tint).frame(width: 13)
+            Text(model.readings.string(field, mode: .compact))
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
+                .frame(minWidth: 28, alignment: .trailing)
         }
+        .frame(height: 12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.format("UI.island.metric", item.plugin.title, field.title))
+        .accessibilityValue(model.readings.menuAccessibilityValue(field))
+    }
+
+    private func wing(_ content: IslandContent) -> some View {
+        let field = content.field
+        return HStack(spacing: 3) {
+            Image(systemName: field.direction == nil ? content.plugin.symbol : field.direction == "↑" ? "arrow.up" : "arrow.down")
+                .font(.system(size: 10, weight: .medium)).foregroundStyle(content.plugin.tint)
+            Text(model.readings.string(field, mode: .compact))
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .monospacedDigit().lineLimit(1)
+        }
+        .padding(.horizontal, 3)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(L10n.format("UI.island.metric", content.plugin.title, field.title))
+        .accessibilityValue(model.readings.menuAccessibilityValue(field))
+    }
+
+    private func reading(_ value: IslandContent, width: CGFloat) -> some View {
+        let key = value.field
+        let name = key.direction.map { $0 == "↑" ? "arrow.up" : "arrow.down" } ?? value.plugin.symbol
+        return VStack(spacing: 1) {
+            Image(systemName: name).font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(value.plugin.tint).frame(height: 11)
+            Text(model.readings.string(key, mode: .compact))
+                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white).monospacedDigit().lineLimit(1).minimumScaleFactor(width > 32 ? 0.85 : 0.57)
+        }
+        .padding(.horizontal, 2).frame(width: width)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.format("UI.island.metric", value.plugin.title, key.title))
+        .accessibilityValue(model.readings.menuAccessibilityValue(key))
     }
 }
 
 @MainActor @Observable final class IslandPresentation {
     var geometry: IslandGeometry?
     var phase = IslandPhase.resting
-    var left: IslandContent?
-    var right: IslandContent?
+    var left: [IslandContent] = []
+    var right: [IslandContent] = []
     var visible = false
     var dropActive = false
     var shelfGroup: ShelfGroup?
