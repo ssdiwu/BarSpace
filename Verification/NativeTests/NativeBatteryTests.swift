@@ -54,6 +54,45 @@ import BarSpaceCore
         #expect(!panel.isVisible && !panel.isKeyWindow)
     }
 
+    @Test
+    @available(macOS 26, *)
+    func powerInputAccessibilityFollowsEachRefresh() throws {
+        _ = NSApplication.shared
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let battery = NativeBatteryView(model: model)
+        @MainActor func refresh(_ reading: Readings) throws -> [NSAccessibilityElement] {
+            model.setBatteryPreview(reading, history: History())
+            try #require(battery.refresh())
+            return try #require(battery.accessibilityChildren() as? [NSAccessibilityElement])
+        }
+        var r = Readings()
+        r.battery.present = true
+        r.battery.plugged = true
+        r.battery.state = .charging
+        r.battery.charge = .init(value: 95, supported: [80, 85, 90, 95, 100])
+        r.battery.inputWatts = 66.43
+        r.battery.contract = AdapterContract(millivolts: 20000, milliamps: 3500)
+        r[.watts] = 9.2
+        let first = try #require(PowerInputDisplay(r.battery))
+        let initial = try refresh(r)
+        #expect(initial.contains { $0.accessibilityLabel() == first.spoken })
+        r.battery.contract = nil
+        r.battery.inputWatts = 0
+        let zero = try #require(PowerInputDisplay(r.battery))
+        let updated = try refresh(r)
+        let node = try #require(updated.first { $0.accessibilityLabel() == zero.spoken })
+        #expect(node.accessibilityValue() == nil)
+        #expect(!updated.contains { $0.accessibilityLabel() == first.spoken })
+        r.battery.state = .onBattery
+        r.battery.plugged = false
+        r.battery.inputWatts = nil
+        let unplugged = try refresh(r)
+        #expect(!unplugged.contains { $0.accessibilityLabel() == zero.spoken })
+        #expect(unplugged.contains { $0.accessibilityLabel() == L10n.text("UI.battery.timeLeft") })
+    }
+
     @Test(.enabled("减少透明度时沿用原面板") {
         await MainActor.run { NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
     })

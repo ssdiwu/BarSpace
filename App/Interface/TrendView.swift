@@ -1,6 +1,36 @@
 import SwiftUI
 import BarSpaceCore
 
+/// Extrema of the displayed samples only. A real zero participates, a gap does not.
+struct TrendRange {
+    let low: Double
+    let high: Double
+    var peak: Double { max(abs(low), abs(high)) }
+
+    init?(_ samples: [History.Sample]) {
+        var values = samples.lazy.compactMap { $0.value }.makeIterator()
+        guard let first = values.next() else { return nil }
+        var low = first, high = first
+        while let value = values.next() {
+            if value < low { low = value }
+            if value > high { high = value }
+        }
+        self.low = low
+        self.high = high
+    }
+
+    func summary(for field: Field) -> String {
+        func describe(_ number: Double) -> String {
+            if field.isSpeed { return Format.bytes(number, rate: true) }
+            if field == .watts { return PowerAxis.reading(number) }
+            return Format.whole(number) + "%"
+        }
+        let minimum = describe(low)
+        let maximum = high == low ? minimum : describe(high)
+        return L10n.format("UI.trend.range", field.title, minimum, maximum)
+    }
+}
+
 /// Keep zero centered. At most three intervals per side leave at least 18 pt between labels.
 struct PowerAxis {
     let limit: Double
@@ -17,7 +47,7 @@ struct PowerAxis {
         self.samples = samples
         end = last.time
         self.latest = latest
-        let peak = samples.compactMap(\.value).map(abs).max() ?? 0
+        let peak = TrendRange(samples)?.peak ?? 0
         let step = [1.0, 2, 5, 10, 20, 25, 50, 100].first { $0 * 3 >= peak } ?? ceil(peak / 3)
         let count = peak <= step ? 1 : peak <= 2 * step ? 2 : 3
         limit = Double(count) * step
@@ -77,12 +107,16 @@ struct TrendView: View {
         let companion = secondary.map { history[$0] } ?? []
         let power = primary == .watts
         let axis = power && !small ? PowerAxis(series) : nil
+        let hasSamples = power ? Self.hasPowerSamples(series) : History.hasLine(series) || History.hasLine(companion)
+        // A percentage plot without a line needs neither a dynamic scale nor a spoken range.
+        let needsRange = hasSamples || !primary.isPercentage
+        let primaryRange = needsRange ? TrendRange(series) : nil
+        let secondaryRange = needsRange ? TrendRange(companion) : nil
         let span = axis?.limit ?? (primary.isPercentage ? 100.0 :
-            max(1, (series + companion).compactMap(\.value).map(abs).max() ?? 0) * 1.12)
+            max(1, primaryRange?.peak ?? 0, secondaryRange?.peak ?? 0) * 1.12)
         let end = axis?.end ?? max(series.last?.time ?? 0, companion.last?.time ?? 0)
         let middle = power || secondary != nil
         let height: CGFloat = small ? (middle ? 20 : 36) : (power ? 122 : middle ? 112 : 100)
-        let hasSamples = power ? Self.hasPowerSamples(series) : History.hasLine(series) || History.hasLine(companion)
         let missingPower = power && !series.isEmpty && !hasSamples
         let selection = hoverAge.flatMap { axis?.selection(at: $0) }
         VStack(spacing: 5) {
@@ -151,22 +185,15 @@ struct TrendView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.text("UI.trend.label"))
-        .accessibilityValue(hasSamples ? trendSummary(series, field: primary) +
+        .accessibilityValue(hasSamples ? trendSummary(primaryRange, field: primary) +
             (axis.map { " · " + L10n.text("UI.trend.powerLegend") + " · " +
                 $0.timeLabel($0.latest.time) + " " + PowerAxis.reading($0.latest.value) } ?? "") +
-            (secondary.map { L10n.text("UI.accessibility.itemSeparator") + trendSummary(companion, field: $0) } ?? "")
+            (secondary.map { L10n.text("UI.accessibility.itemSeparator") + trendSummary(secondaryRange, field: $0) } ?? "")
             : missingPower ? L10n.text("UI.trend.noBatteryPower") : L10n.text("UI.trend.collectingLabel"))
     }
 
-    private func trendSummary(_ series: [History.Sample], field: Field) -> String {
-        let values = series.compactMap(\.value)
-        guard let low = values.min(), let high = values.max() else { return L10n.text("UI.trend.empty") }
-        func describe(_ number: Double) -> String {
-            if field.isSpeed { return Format.bytes(number, rate: true) }
-            if field == .watts { return PowerAxis.reading(number) }
-            return Format.whole(number) + "%"
-        }
-        return L10n.format("UI.trend.range", field.title, describe(low), describe(high))
+    private func trendSummary(_ range: TrendRange?, field: Field) -> String {
+        range?.summary(for: field) ?? L10n.text("UI.trend.empty")
     }
 }
 

@@ -68,6 +68,40 @@ func expectedLabel(_ chinese: String, _ english: String) -> String {
         #expect(PowerInputDisplay(info) == nil)
     }
 
+    @Test func trendRangePreservesGapsSignsAndFlatReadings() throws {
+        #expect(TrendRange([]) == nil)
+        #expect(TrendRange([.init(1, nil), .init(2, nil)]) == nil)
+        let inputs: [[Double?]] = [
+            [nil, 0, nil], [-0.0, 0.0], [0.0, -0.0], [nil, 17.2, 17.2],
+            [-14.9, nil, 9.2, nil], [9.2, nil, -14.9], [-0.04, 0.049, 0.05],
+        ]
+        for input in inputs {
+            let samples = input.enumerated().map { History.Sample(Double($0.offset), $0.element) }
+            let values = input.compactMap { $0 }
+            let low = try #require(values.min())
+            let high = try #require(values.max())
+            let bounds = try #require(TrendRange(samples))
+            #expect(bounds.low.bitPattern == low.bitPattern)
+            #expect(bounds.high.bitPattern == high.bitPattern)
+            #expect(bounds.peak == values.map(abs).max())
+            #expect(bounds.summary(for: .watts) == L10n.format(
+                "UI.trend.range", Field.watts.title, PowerAxis.reading(low), PowerAxis.reading(high)))
+        }
+    }
+
+    @Test func trendRangeKeepsSeparateRateAndPercentageLabels() throws {
+        let incoming = try #require(TrendRange([.init(1, 4096), .init(2, nil), .init(3, 0)]))
+        let outgoing = try #require(TrendRange([.init(1, 2048), .init(2, 2048)]))
+        #expect(incoming.peak == 4096)
+        #expect(outgoing.peak == 2048)
+        #expect(incoming.summary(for: .download) == L10n.format(
+            "UI.trend.range", Field.download.title, Format.bytes(0, rate: true), Format.bytes(4096, rate: true)))
+        #expect(outgoing.summary(for: .upload) == L10n.format(
+            "UI.trend.range", Field.upload.title, Format.bytes(2048, rate: true), Format.bytes(2048, rate: true)))
+        let cpu = try #require(TrendRange([.init(1, 98), .init(2, 0)]))
+        #expect(cpu.summary(for: .cpuLoad) == L10n.format("UI.trend.range", Field.cpuLoad.title, "0%", "98%"))
+    }
+
     @Test func batteryPowerAxisUsesTheVisibleNetPowerRange() throws {
         #expect(PowerAxis([]) == nil)
         #expect(PowerAxis([.init(1, nil)]) == nil)

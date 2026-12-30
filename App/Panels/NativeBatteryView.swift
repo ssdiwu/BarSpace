@@ -230,7 +230,7 @@ import BarSpaceCore
         // A stationary pointer can select a different point as history
         // advances. This refresh already draws the new selection below.
         updatePointer(pointer, requestDisplay: false)
-        if !nodes.isEmpty { updateNodes() }
+        if !nodes.isEmpty { updateNodes { input?.spoken } }
         sampleDirty = true
         pointerDirty = true
         // After the first display we own the bitmaps. Requesting another
@@ -1200,6 +1200,9 @@ import BarSpaceCore
     }
 
     private func updateNodes() {
+        updateNodes { PowerInputDisplay(model.readings.battery)?.spoken }
+    }
+    private func updateNodes(inputLabel: () -> String?) {
         if nodes.count != items.count || zip(nodes, items).contains(where: { $0.control != $1.control }) {
             // Keep the identity of focusable controls when a status note or
             // a shortcut appears. Invalidate controls which actually left.
@@ -1228,16 +1231,14 @@ import BarSpaceCore
             node.setAccessibilityIdentifier(item.control == .limit ? "BarSpace.ChargeLimit" : nil)
             var label = item.label
             var value = item.value
-            if i == Row.input, let input = PowerInputDisplay(model.readings.battery) {
-                label = input.spoken
+            if i == Row.input, let spoken = inputLabel() {
+                label = spoken
                 value = nil
             } else if case .tool(let id) = item.control {
                 label = id == .awake ? id.title + " · " + model.awake.state.label : id.title
             } else if item.frame == plot {
-                let values = samples.compactMap(\.value)
-                if let axis, let low = values.min(), let high = values.max() {
-                    let range = L10n.format(
-                        "UI.trend.range", Field.watts.title, PowerAxis.reading(low), PowerAxis.reading(high))
+                if let axis, let bounds = TrendRange(samples) {
+                    let range = bounds.summary(for: .watts)
                     value = [
                         range, L10n.text("UI.trend.powerLegend"), axis.timeLabel(axis.latest.time),
                         PowerAxis.reading(axis.latest.value),

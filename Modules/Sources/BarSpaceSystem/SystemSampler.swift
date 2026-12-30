@@ -183,10 +183,10 @@ public actor SystemSampler {
     /// Read just the link table during display sleep, leaving all real-time
     /// counters and other plugins suspended.
     public func networkOnly() -> NetworkSample {
-        networkFrame().sample
+        networkFrame(includeNames: false).sample
     }
 
-    private func networkFrame() -> (sample: NetworkSample, names: [String]) {
+    private func networkFrame(includeNames: Bool) -> (sample: NetworkSample, names: [String]) {
         let fields = BSNetworkBytes(linkIndices) ?? [:]
         let date = Date(), now = ProcessInfo.processInfo.systemUptime
         let continuous = Double(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1_000_000_000
@@ -196,26 +196,36 @@ public actor SystemSampler {
             linkIndices = indices
             interfaceStamp = now
         }
-        return Self.carriers(fields, physical: interfaces, date: date, uptime: now, continuousTime: continuous)
+        return Self.carriers(fields, physical: interfaces, date: date, uptime: now,
+                             continuousTime: continuous, includeNames: includeNames)
     }
 
     /// Require both a leaf Ethernet/Wi-Fi device and its numbered BSD link.
     /// A bridge contributes through its members only. Never deduplicate by bytes.
     static func carriers(_ fields: [String: [NSNumber]], physical: Set<String>, date: Date,
                          uptime: TimeInterval, continuousTime: TimeInterval? = nil) -> (sample: NetworkSample, names: [String]) {
+        carriers(fields, physical: physical, date: date, uptime: uptime, continuousTime: continuousTime, includeNames: true)
+    }
+
+    static func carriers(_ fields: [String: [NSNumber]], physical: Set<String>, date: Date,
+                         uptime: TimeInterval, continuousTime: TimeInterval?, includeNames: Bool)
+        -> (sample: NetworkSample, names: [String]) {
         var counters = [String: CounterPair](), names = [String]()
         for (name, values) in fields {
             guard physical.contains(name), name.hasPrefix("en"), name.utf8.count > 2,
                   name.utf8.dropFirst(2).allSatisfy({ (48...57).contains($0) }),
-                  values.count == 3, values[2].uint32Value > 0 else { continue }
-            names.append(name)
-            counters["\(name)#\(values[2].uint32Value)"] = CounterPair(values[0].uint64Value, values[1].uint64Value)
+                  values.count == 3 else { continue }
+            let index = values[2].uint32Value
+            guard index > 0 else { continue }
+            if includeNames { names.append(name) }
+            counters["\(name)#\(index)"] = CounterPair(values[0].uint64Value, values[1].uint64Value)
         }
-        return (NetworkSample(date: date, uptime: uptime, counters: counters, continuousTime: continuousTime), names.sorted())
+        if names.count > 1 { names.sort() }
+        return (NetworkSample(date: date, uptime: uptime, counters: counters, continuousTime: continuousTime), names)
     }
 
     private func readNetwork(_ result: inout Readings, now: TimeInterval, date: Date) {
-        let frame = networkFrame()
+        let frame = networkFrame(includeNames: true)
         result.networkSample = frame.sample
         guard !frame.names.isEmpty else {
             network.resetBaseline()
