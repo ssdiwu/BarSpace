@@ -680,6 +680,38 @@ import Testing
 
             let oldOffset = previous?.contentView.bounds.origin
             let top = list.contentView.bounds.origin.y
+            if group == .history {
+                // A handled event does not imply movement. Deliver short precise
+                // steps with a phase boundary and momentum, without posting input.
+                for i in 0..<197 {
+                    let delta: Int32 = (i == 160 || i == 196) ? 0 : -1
+                    let raw = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
+                        wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
+                    if i <= 160 {
+                        let phase: CGScrollPhase = i == 0 ? .began : i == 160 ? .ended : .changed
+                        raw.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+                    } else {
+                        // Core Graphics momentum begin, continue, end.
+                        raw.setIntegerValueField(.scrollWheelEventMomentumPhase, value: i == 161 ? 1 : i == 196 ? 3 : 2)
+                    }
+                    let sample = try #require(NSEvent(cgEvent: raw))
+                    try #require(sample.hasPreciseScrollingDeltas && sample.scrollingDeltaY == CGFloat(delta))
+                    try #require(view.handleShelfWheel(sample, from: panel, at: title))
+                }
+                let afterGesture = list.contentView.bounds.minY
+                #expect(abs(afterGesture - top - 195) < 1)
+                try await Task.sleep(for: .milliseconds(240))
+                #expect(abs(list.contentView.bounds.minY - top - 195) < 1)
+                // An actual scroller drag changes the origin independently of
+                // wheel input. The next tick must start at the new position.
+                list.contentView.scroll(to: CGPoint(x: 0, y: top + 100))
+                list.reflectScrolledClipView(list.contentView)
+                let reverse = try wheel(7)
+                try #require(view.handleShelfWheel(reverse, from: panel, at: button))
+                #expect(abs(list.contentView.bounds.minY - top - 93) < 1)
+                list.contentView.scroll(to: CGPoint(x: 0, y: top))
+                list.reflectScrolledClipView(list.contentView)
+            }
             let upperEdge = try await scroll(title, step)
             #expect(abs(upperEdge - top) < 1)
             let down = try await scroll(thumbnail, -step)
@@ -700,6 +732,20 @@ import Testing
             try #require(abs(list.contentView.bounds.origin.y - bottom) < 1)
             let lowerEdge = try await scroll(button, -step)
             #expect(abs(lowerEdge - bottom) < 1)
+            list.contentView.scroll(to: CGPoint(x: 0, y: top))
+            list.reflectScrolledClipView(list.contentView)
+            // A coarse wheel uses the list's line height. An oversized step is
+            // consumed at the lower limit without building up a reverse delay.
+            let coarse = try wheel(-1, units: .line)
+            try #require(!coarse.hasPreciseScrollingDeltas && list.verticalLineScroll > 0)
+            try #require(view.handleShelfWheel(coarse, from: panel, at: header))
+            #expect(abs(list.contentView.bounds.minY - top - list.verticalLineScroll) < 1)
+            let overshoot = try wheel(-5000)
+            try #require(view.handleShelfWheel(overshoot, from: panel, at: divider))
+            #expect(abs(list.contentView.bounds.minY - bottom) < 1)
+            let inward = try wheel(4)
+            try #require(view.handleShelfWheel(inward, from: panel, at: title))
+            #expect(abs(list.contentView.bounds.minY - bottom + 4) < 1)
             list.contentView.scroll(to: CGPoint(x: 0, y: top))
             list.reflectScrolledClipView(list.contentView)
             #expect(!panel.isKeyWindow && panel.firstResponder === first)

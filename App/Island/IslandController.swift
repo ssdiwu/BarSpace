@@ -175,9 +175,19 @@ final class IslandTrackingView: NSView {
         guard IslandShelfLayout.acceptsWheel(rootView.model, selection: state.shelfGroup, rows: rows.group) else {
             return false
         }
-        // Let AppKit handle the original deltas, phases and momentum exactly once,
-        // including at either limit where the visible origin may not change.
-        scroll.scrollWheel(with: event)
+        // A SwiftUI scroll view can ignore phased events forwarded from sendEvent.
+        // Move its existing viewport once per delta, including system momentum.
+        // Keep the event here even at a boundary or on a zero-delta phase change.
+        let distance = event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : scroll.verticalLineScroll)
+        guard distance.isFinite, distance != 0 else { return true }
+        let clip = scroll.contentView
+        var proposed = clip.bounds
+        proposed.origin.y += clip.isFlipped ? -distance : distance
+        let origin = clip.constrainBoundsRect(proposed).origin
+        if origin != clip.bounds.origin {
+            clip.scroll(to: origin)
+            scroll.reflectScrolledClipView(clip)
+        }
         return true
     }
 
