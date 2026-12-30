@@ -175,10 +175,12 @@ private struct MenuOrder: View {
     var body: some View {
         let prefs = model.prefs
         let geometry = BarDrawing(prefs, model.readings, model.history, community: model.community.menu).geometry
-        let minimumOnly = prefs.menuColumns == [.fallback] && model.community.menu.isEmpty
+        let minimumOnly = geometry.cells.count == 1 && geometry.cells.first?.column == .fallback
+        let blocks = prefs.blocks
         SettingSection(L10n.text("Settings.menu.items"), note: L10n.text("Settings.menu.itemsNote")) {
-            ForEach(prefs.blocks, id: \.self) { block in
-                if block != prefs.blocks.first { Divider() }
+            ForEach(blocks, id: \.self) { block in
+                let isFirst = block == blocks.first
+                if !isFirst { Divider() }
                 HStack(spacing: 10) {
                     VStack(spacing: 0) {
                         ForEach(block) { id in
@@ -186,7 +188,7 @@ private struct MenuOrder: View {
                         }
                     }
                     if let id = block.first {
-                        let width = block.compactMap { geometry.cell(for: $0)?.frame.width }.first
+                        let width = block.reduce(nil as CGFloat?) { $0 ?? geometry.cell(for: $1)?.frame.width }
                         Text(width.map { L10n.format("Settings.points", Int($0)) } ?? "—")
                             .font(.system(size: 11)).monospacedDigit()
                             .foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
@@ -199,10 +201,10 @@ private struct MenuOrder: View {
                         }
                         HStack(spacing: 0) {
                             let label = block.map(\.title).joined(separator: L10n.text("Settings.menu.and"))
-                            SmallIcon(L10n.format("Settings.moveUp", label), "chevron.up", size: 11, disabled: !prefs.canMove(id, offset: -1)) {
+                            SmallIcon(L10n.format("Settings.moveUp", label), "chevron.up", size: 11, disabled: isFirst) {
                                 model.change { $0.move(id, offset: -1) }
                             }
-                            SmallIcon(L10n.format("Settings.moveDown", label), "chevron.down", size: 11, disabled: !prefs.canMove(id, offset: 1)) {
+                            SmallIcon(L10n.format("Settings.moveDown", label), "chevron.down", size: 11, disabled: block == blocks.last) {
                                 model.change { $0.move(id, offset: 1) }
                             }
                         }

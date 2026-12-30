@@ -603,8 +603,8 @@ enum SettingsLink: CaseIterable {
         }
         if previous.isEnabled(.wipe) != value.isEnabled(.wipe) ||
             previous.isEnabled(.wechat) != value.isEnabled(.wechat) { refreshStatus() }
-        if previous.activeMetrics != value.activeMetrics {
-            let removed = previous.activeMetrics.subtracting(value.activeMetrics)
+        if PluginID.metrics.contains(where: { previous.isEnabled($0) != value.isEnabled($0) }) {
+            let removed = Set(PluginID.metrics.filter { previous.isEnabled($0) && !value.isEnabled($0) })
             if !removed.isEmpty {
                 for plugin in removed {
                     readings.discard(plugin)

@@ -44,6 +44,8 @@ final class IslandTrackingView: NSView {
         self.rootView = rootView
         super.init(frame: .zero)
         wantsLayer = true
+        // The compact trigger needs entry events before AppKit's first update.
+        installTrackingAreaIfNeeded()
     }
     required init?(coder: NSCoder) { nil }
 
@@ -170,8 +172,9 @@ final class IslandTrackingView: NSView {
                   containsPointer(header) else { return false }
         }
         // Selection may already have changed while the previous page is still attached.
-        let layout = IslandShelfLayout(rootView.model, selection: state.shelfGroup)
-        guard !layout.entries.isEmpty, layout.group == rows.group else { return false }
+        guard IslandShelfLayout.acceptsWheel(rootView.model, selection: state.shelfGroup, rows: rows.group) else {
+            return false
+        }
         // Let AppKit handle the original deltas, phases and momentum exactly once,
         // including at either limit where the visible origin may not change.
         scroll.scrollWheel(with: event)
@@ -208,13 +211,17 @@ final class IslandTrackingView: NSView {
     private var area: NSTrackingArea?
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
+        installTrackingAreaIfNeeded()
+    }
+
+    private func installTrackingAreaIfNeeded() {
         // inVisibleRect adapts as the panel animates. Replacing this area while
         // the pointer is stationary loses the subsequent mouseExited event.
         guard area == nil else { return }
         let region = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                     owner: self, userInfo: nil)
-        addTrackingArea(region)
         area = region
+        addTrackingArea(region)
     }
     override func mouseEntered(with event: NSEvent) { movement?(true) }
     override func mouseExited(with event: NSEvent) { movement?(false) }

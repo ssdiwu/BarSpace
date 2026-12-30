@@ -37,7 +37,8 @@ struct BarDrawing {
     @discardableResult
     mutating func refresh(_ readings: Readings, _ history: History) -> Bool {
         let runtimeChanged = (self.readings[.runtime] == nil) != (readings[.runtime] == nil)
-        let fitChanged = prefs.networkWidth == .fitted && columns.contains { column in
+        let fitted = prefs.networkWidth == .fitted
+        let fitChanged = fitted && columns.contains { column in
             column.rows.contains { $0.id == .network && $0.textChanged(from: self.readings, to: readings) }
         }
         if runtimeChanged || fitChanged {
@@ -45,7 +46,11 @@ struct BarDrawing {
             return true
         }
         let changed = columns.contains { column in
-            column.rows.contains { $0.changed(from: self.readings, self.history, to: readings, history) }
+            column.rows.contains { row in
+                // The fitted-width pass already checked all network text when we reach here.
+                row.changed(from: self.readings, self.history, to: readings, history,
+                            checkText: !fitted || row.id != .network)
+            }
         }
         self.readings = readings
         self.history = history
@@ -53,18 +58,35 @@ struct BarDrawing {
     }
 
     var description: String {
-        let native = columns.flatMap(\.rows).map { row in
-            var values = row.accessibleFields.compactMap { key -> String? in
-                if key.isRuntime && readings[key] == nil { return nil }
-                return "\(key.title) \(readings.menuAccessibilityValue(key))"
-            }
-            if row.runtimeUnavailable { values.append(L10n.text("UI.menu.noRuntime")) }
-            if row.id == .awake { values.append(awakeState.label) }
-            return ([row.id?.title ?? L10n.text("UI.overview.title")] + values)
-                .joined(separator: L10n.text("UI.accessibility.itemSeparator"))
+        lazy var itemSeparator = L10n.text("UI.accessibility.itemSeparator")
+        let rowSeparator = L10n.text("UI.accessibility.rowSeparator")
+        var text = ""
+        var prefix = ""
+        func startRow(_ title: String) {
+            text += prefix
+            text += title
+            prefix = rowSeparator
         }
-        return (native + community.map { $0.name + " " + $0.text })
-            .joined(separator: L10n.text("UI.accessibility.rowSeparator"))
+        for column in columns {
+            for row in column.rows {
+                startRow(row.id?.title ?? L10n.text("UI.overview.title"))
+                for key in row.accessibleFields {
+                    if key.isRuntime && readings[key] == nil { continue }
+                    text += itemSeparator
+                    text += key.title
+                    text += " "
+                    text += readings.menuAccessibilityValue(key)
+                }
+                if row.runtimeUnavailable { text += itemSeparator + L10n.text("UI.menu.noRuntime") }
+                if row.id == .awake { text += itemSeparator + awakeState.label }
+            }
+        }
+        for plugin in community {
+            startRow(plugin.name)
+            text += " "
+            text += plugin.text
+        }
+        return text
     }
 
     func image(selected: PluginID? = nil, preview: Bool = false, zoom: CGFloat = 1) -> NSImage {
@@ -264,18 +286,21 @@ private struct StripRow {
     }
 
     var accessibleFields: [Field] {
-        var keys = fields
-        if mark == .sparkline { keys.append(sparkField) }
-        if mark == .power { keys.append(.supply) }
+        // A row has at most two text fields and three dial parts. Keep first occurrence order.
+        var keys: [Field] = []
+        func include(_ key: Field) {
+            if !keys.contains(key) { keys.append(key) }
+        }
+        for field in fields { include(field) }
+        if mark == .sparkline { include(sparkField) }
+        if mark == .power { include(.supply) }
         if mark == .rings {
-            keys += [style.dial.outer, style.dial.inner, style.dial.center].compactMap {
-                if case .field(let value) = $0 { return value }
-                if $0 == .icon && id == .battery { return .supply }
-                return nil
+            for part in [style.dial.outer, style.dial.inner, style.dial.center] {
+                if case .field(let key) = part { include(key) }
+                if part == .icon && id == .battery { include(.supply) }
             }
         }
-        var used = Set<Field>()
-        return keys.filter { used.insert($0).inserted }
+        return keys
     }
 
     private static func width(of text: String, size: CGFloat, weight: NSFont.Weight = .medium) -> CGFloat {
@@ -326,15 +351,18 @@ private struct StripRow {
         }
     }
 
-    func changed(from old: Readings, _ past: History, to new: Readings, _ recent: History) -> Bool {
-        if textChanged(from: old, to: new) { return true }
+    func changed(from old: Readings, _ past: History, to new: Readings, _ recent: History,
+                 checkText: Bool) -> Bool {
+        if checkText && textChanged(from: old, to: new) { return true }
         switch mark {
         case .power: return old.menuSupply != new.menuSupply
         case .sparkline: return sparkChanged(from: past, to: recent)
         case .rings:
-            for part in [style.dial.outer, style.dial.inner] {
-                if case .field(let field) = part, old.fraction(field) != new.fraction(field) { return true }
+            func fractionChanged(_ part: DialPart) -> Bool {
+                guard case .field(let field) = part else { return false }
+                return old.fraction(field) != new.fraction(field)
             }
+            if fractionChanged(style.dial.outer) || fractionChanged(style.dial.inner) { return true }
             switch style.dial.center {
             case .field(let field): return old.string(field, mode: .dial) != new.string(field, mode: .dial)
             case .icon: return id == .battery && old.menuSupply != new.menuSupply

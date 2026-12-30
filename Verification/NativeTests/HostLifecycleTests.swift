@@ -354,6 +354,61 @@ private final class CursorEvents: @unchecked Sendable {
         #expect(model.prefs.wipeDuration == .twoMinutes)
     }
 
+    @Test func settingsDiscardOnlyDisabledMetricsBeforeReenabling() throws {
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        model.change { prefs in
+            for id in PluginID.metrics { prefs.setEnabled(id, true) }
+            prefs.show(.memory, at: .menu, true)
+        }
+        let host = HostObserver()
+        model.actions = host
+        var snapshot = Readings()
+        snapshot[.cpuLoad] = 50
+        snapshot[.memoryLoad] = 0
+        snapshot[.diskWrite] = 10
+        snapshot[.download] = 0
+        snapshot[.level] = 70
+        snapshot.interfaces = ["test0"]
+        snapshot.battery.present = true
+        var series = History()
+        series.add(snapshot, at: 1, enabled: model.prefs.activeMetrics)
+        model.setBatteryPreview(snapshot, history: series)
+
+        model.shown(.memory, .menu).wrappedValue = false
+        model.shown(.memory, .menu).wrappedValue = false
+        #expect(host.changes == 1)
+        #expect(model.readings == snapshot)
+        #expect(model.history == series)
+
+        model.change { prefs in
+            for id in [PluginID.cpu, .network, .battery] { prefs.setEnabled(id, false) }
+        }
+        #expect(model.prefs.activeMetrics == [.memory, .disk])
+        #expect(model.readings[.cpuLoad] == nil && model.readings[.download] == nil)
+        #expect(model.readings.interfaces.isEmpty && !model.readings.battery.present)
+        #expect(model.readings[.memoryLoad] == 0 && model.readings[.diskWrite] == 10)
+        #expect(model.history[.memoryLoad] == [History.Sample(1, 0)])
+        #expect(model.history[.diskRead] == [History.Sample(1, nil)])
+        #expect(model.history[.diskWrite] == [History.Sample(1, 10)])
+        #expect(model.history.table.count == 3)
+        let remaining = model.history
+        let readings = model.readings
+
+        model.enabled(.network).wrappedValue = true
+        #expect(model.prefs.activeMetrics == [.memory, .disk, .network])
+        #expect(model.history == remaining && model.readings == readings)
+        model.change { prefs in
+            prefs.setEnabled(.disk, false)
+            prefs.setEnabled(.cpu, true)
+        }
+        #expect(model.prefs.activeMetrics == [.cpu, .memory, .network])
+        #expect(model.history.table == [.memoryLoad: [History.Sample(1, 0)]])
+        #expect(model.readings[.diskWrite] == nil && model.readings[.cpuLoad] == nil)
+        #expect(host.changes == 4 && host.samples == 0)
+    }
+
     @Test func lastMetricStopsAndRestartsWithoutExtraSamplers() async throws {
         let model = AppModel()
         try #require(model.testing)

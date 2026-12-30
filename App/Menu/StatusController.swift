@@ -117,7 +117,9 @@ struct MenuAnchor {
             delayedRedraw = true
         } else if delayedRedraw || pixelsChanged {
             redraw()
-        } else if !model.prefs.visibleMetrics.isEmpty {
+        } else {
+            let prefs = model.prefs
+            guard prefs.order.contains(where: { prefs.isShown($0, at: .menu) }) else { return }
             let value = art.description
             if item.button?.image?.accessibilityDescription != value {
                 item.button?.image?.accessibilityDescription = value

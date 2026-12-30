@@ -130,13 +130,39 @@ struct IslandShelfLayout {
     let group: ShelfGroup
     let entries: [ShelfItem]
 
+    private struct ShelfSelection {
+        let items: [ShelfItem]
+        let preferred: ShelfGroup
+
+        @MainActor init(_ model: AppModel, selection: ShelfGroup?, enabled: Bool) {
+            items = enabled ? model.shelf.items : []
+            preferred = selection ?? (model.shelf.recording == true ? .history : .saved)
+        }
+
+        func group(hasMatches: Bool) -> ShelfGroup {
+            hasMatches ? preferred : (preferred == .saved ? .history : .saved)
+        }
+    }
+
+    @MainActor private static func isEnabled(_ model: AppModel) -> Bool {
+        model.prefs.action(.shelf, at: .island) == .shelf
+    }
+
+    // Recheck the live group without building the filtered list for every wheel event.
+    @MainActor static func acceptsWheel(_ model: AppModel, selection: ShelfGroup?, rows: ShelfGroup?) -> Bool {
+        guard let rows, isEnabled(model) else { return false }
+        let source = ShelfSelection(model, selection: selection, enabled: true)
+        guard !source.items.isEmpty else { return false }
+        let matches = source.items.contains { $0.belongs(to: source.preferred) }
+        return rows == source.group(hasMatches: matches)
+    }
+
     @MainActor init(_ model: AppModel, selection: ShelfGroup? = nil) {
-        enabled = model.prefs.action(.shelf, at: .island) == .shelf
-        let items = enabled ? model.shelf.items : []
-        let preferred = selection ?? (model.shelf.recording == true ? .history : .saved)
-        let filtered = items.filter { $0.belongs(to: preferred) }
-        group = filtered.isEmpty ? (preferred == .saved ? .history : .saved) : preferred
-        entries = filtered.isEmpty ? items : filtered
+        enabled = Self.isEnabled(model)
+        let source = ShelfSelection(model, selection: selection, enabled: enabled)
+        let filtered = source.items.filter { $0.belongs(to: source.preferred) }
+        group = source.group(hasMatches: !filtered.isEmpty)
+        entries = filtered.isEmpty ? source.items : filtered
         listHeight = CGFloat(min(Self.visibleRows, entries.count)) * Self.rowHeight
         messageHeight = enabled && model.shelf.message != nil ? 36 : 0
         progressHeight = enabled && model.shelf.pinningID != nil ? 28 : 0

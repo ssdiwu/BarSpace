@@ -506,6 +506,38 @@ func expectedLabel(_ chinese: String, _ english: String) -> String {
         #expect(History.hasLine([.init(1, 0), .init(2, 0)]))
     }
 
+    @Test func menuOrderKeepsHiddenMembersAndUsesTheDisplayedColumns() throws {
+        var prefs = Preferences()
+        prefs.pairs = [Pair(.cpu, .memory), Pair(.network, .battery)]
+        prefs.extraWidth = 79
+        prefs.normalize()
+        let community = [PluginReading(id: "demo", name: "Demo", text: "42")]
+        for mask in 0..<32 {
+            for (index, id) in PluginID.metrics.enumerated() {
+                prefs.show(id, at: .menu, mask & (1 << index) != 0)
+            }
+            for additions in [[], community] {
+                let geometry = BarDrawing(prefs, Readings(), History(), community: additions).geometry
+                let minimumOnly = geometry.cells.count == 1 && geometry.cells.first?.column == .fallback
+                #expect(minimumOnly == (mask == 0 && additions.isEmpty))
+                #expect(geometry.size.width == geometry.minimumWidth + (minimumOnly ? 0 : 79))
+                let blocks = prefs.blocks
+                #expect(blocks.count == 3)
+                for block in blocks {
+                    let first = try #require(block.first)
+                    #expect(prefs.canMove(first, offset: -1) == (block != blocks.first))
+                    #expect(prefs.canMove(first, offset: 1) == (block != blocks.last))
+                    let width = block.reduce(nil as CGFloat?) { $0 ?? geometry.cell(for: $1)?.frame.width }
+                    let visible = block.first { prefs.isShown($0, at: .menu) }
+                    #expect(width == geometry.cell(for: visible)?.frame.width)
+                    #expect((width != nil) == (visible != nil))
+                }
+            }
+            prefs.move(prefs.order[0], offset: 1)
+        }
+        #expect(prefs.extraWidth == 79)
+    }
+
     @Test func minimumEntryPreservesCustomWidthForLater() throws {
         var prefs = Preferences()
         prefs.extraWidth = 144

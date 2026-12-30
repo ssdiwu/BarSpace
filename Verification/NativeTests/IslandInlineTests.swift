@@ -60,6 +60,30 @@ import Testing
         #expect(!window.isVisible)
     }
 
+    @Test func preparedPanelKeepsOneTrackingAreaBeforePresentation() throws {
+        _ = NSApplication.shared
+        let model = AppModel()
+        try #require(model.testing)
+        let controller = IslandController(model)
+        defer { controller.stop(); model.stop() }
+        let panel = controller.preparePanel()
+        let view = try #require(panel.contentView as? IslandTrackingView)
+        let initial = view.trackingAreas.filter { $0.owner === view }
+        try #require(initial.count == 1)
+        let tracking = initial[0]
+        #expect(view.window === panel)
+        #expect(controller.preparePanel() === panel)
+        let compact = NSSize(width: 200, height: 34)
+        for size in [compact, NSSize(width: 432, height: 169), compact] {
+            panel.setContentSize(size)
+            view.layoutSubtreeIfNeeded()
+            let owned = view.trackingAreas.filter { $0.owner === view }
+            #expect(owned.count == 1 && owned.first === tracking)
+        }
+        #expect(view.subviews.isEmpty)
+        #expect(!panel.isVisible && !panel.isKeyWindow)
+    }
+
     @Test func compactTriggerKeepsTrackingAndActivatesOnce() throws {
         _ = NSApplication.shared
         let model = AppModel()
@@ -74,9 +98,11 @@ import Testing
         state.geometry = plan
         let content = IslandView(model: model, state: state)
         let view = IslandTrackingView(rootView: content)
-        view.frame = CGRect(origin: .zero, size: plan.trigger.size)
-        view.updateTrackingAreas()
         let tracking = try #require(view.trackingAreas.first { $0.owner === view })
+        #expect(tracking.options.contains([.mouseEnteredAndExited, .activeAlways, .inVisibleRect]))
+        #expect(!tracking.options.contains(.mouseMoved))
+        #expect(view.subviews.isEmpty)
+        view.frame = CGRect(origin: .zero, size: plan.trigger.size)
         view.present()
         view.present()
         try #require(view.subviews.count == 1)
@@ -96,6 +122,7 @@ import Testing
         #expect(host.frame == view.bounds)
         #expect(host.rootView.state === state)
         #expect(view.trackingAreas.contains { $0 === tracking })
+        #expect(view.trackingAreas.filter { $0.owner === view }.count == 1)
         state.phase = .resting
         view.present()
         #expect(view.subviews.first === host)
@@ -507,6 +534,51 @@ import Testing
         try await Task.sleep(for: .milliseconds(200))
         #expect(scroll.contentView.bounds.origin.y < down - 58)
         #expect(!window.isVisible && model.shelf.items.count == 8)
+    }
+
+    @Test func wheelFollowsLiveShelfMembershipAndFallback() async throws {
+        let model = AppModel()
+        try #require(model.testing)
+        let board = NSPasteboard.withUniqueName()
+        defer { model.stop(); board.releaseGlobally() }
+
+        @MainActor func check(_ selection: ShelfGroup?, _ expected: ShelfGroup?) {
+            let layout = IslandShelfLayout(model, selection: selection)
+            let visible: ShelfGroup? = layout.entries.isEmpty ? nil : layout.group
+            #expect(visible == expected)
+            let markers: [ShelfGroup?] = [nil, .history, .saved]
+            for rows in markers {
+                let accepts = IslandShelfLayout.acceptsWheel(model, selection: selection, rows: rows)
+                #expect(accepts == (expected != nil && rows == expected))
+            }
+        }
+
+        check(nil, nil)
+        board.clearContents()
+        try #require(board.setString("Wheel group fixture", forType: .string))
+        try #require(await model.shelf.record(from: board))
+        let id = try #require(model.shelf.items.first?.id)
+        check(.saved, .history)
+        model.shelf.togglePin(id)
+        check(.saved, .saved)
+        check(.history, .history)
+        check(nil, .saved)
+        model.shelf.configure(true, active: false)
+        check(nil, .history)
+        model.shown(.shelf, .island).wrappedValue = false
+        check(.history, nil)
+        model.shown(.shelf, .island).wrappedValue = true
+        check(.history, .history)
+        model.shelf.remove(id, from: .history)
+        check(.history, .saved)
+        model.shelf.remove(id, from: .saved)
+        check(.saved, nil)
+        try #require(model.shelf.capture(from: board))
+        check(.history, .saved)
+        model.enabled(.shelf).wrappedValue = false
+        check(.saved, nil)
+        model.enabled(.shelf).wrappedValue = true
+        check(.saved, nil)
     }
 
     @Test func panelRoutesWheelOnlyToTheVisibleShelf() async throws {

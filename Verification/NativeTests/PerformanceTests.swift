@@ -239,6 +239,49 @@ import BarSpaceCore
         #expect(!append(42, 0))
     }
 
+    @Test func menuDescriptionKeepsOrderedFieldsAndRows() {
+        var prefs = Preferences()
+        prefs.pairs = [Pair(.cpu, .battery)]
+        for id in PluginID.allCases {
+            prefs.show(id, at: .menu, id == .cpu || id == .battery || id == .awake)
+        }
+        prefs.setEnabled(.awake, true)
+        prefs.lines[.cpu]?.mark = .sparkline
+        prefs.lines[.cpu]?.field = .cpuLoad
+        prefs.lines[.battery]?.mark = .power
+        prefs.lines[.battery]?.field = .supply
+        var data = Readings()
+        data[.cpuLoad] = 0
+        data[.level] = 80
+        data.battery.state = .onBattery
+        let plugins = [PluginReading(id: "fixture.a", name: "A", text: "2"),
+                       PluginReading(id: "fixture.b", name: "B", text: "三")]
+        let item = L10n.text("UI.accessibility.itemSeparator")
+        let row = L10n.text("UI.accessibility.rowSeparator")
+        func value(_ field: Field) -> String {
+            field.title + " " + data.menuAccessibilityValue(field)
+        }
+        let drawing = BarDrawing(prefs, data, History(), awakeState: .running, community: plugins)
+        let spoken = [PluginID.cpu.title + item + value(.cpuLoad),
+                     PluginID.battery.title + item + value(.supply),
+                     PluginID.awake.title + item + AwakeController.State.running.label,
+                     "A 2", "B 三"].joined(separator: row)
+        #expect(drawing.description == spoken)
+
+        prefs.pairs = []
+        prefs.show(.cpu, at: .menu, false)
+        prefs.show(.awake, at: .menu, false)
+        prefs.singles[.battery]?.dial = DialStyle(outer: .field(.level), inner: .field(.minutes),
+            center: .icon, top: .field(.level), bottom: .field(.minutes))
+        var battery = BarDrawing(prefs, data, History())
+        let missing = [PluginID.battery.title, value(.level), value(.supply), L10n.text("UI.menu.noRuntime")]
+        #expect(battery.description == missing.joined(separator: item))
+        data.battery.runtimeMinutes = 123
+        let refreshed = battery.refresh(data, History())
+        let full = [PluginID.battery.title, value(.level), value(.minutes), value(.supply)]
+        #expect(refreshed && battery.description == full.joined(separator: item))
+    }
+
     @Test func skipOnlyUnchangedMenuPixels() throws {
         var prefs = Preferences()
         prefs.pairs = []
