@@ -12,7 +12,7 @@
 
 GitHub 用于保存源码。候选分支的轻量检查在 Codex 云机上执行，不使用 GitHub Actions。每次从已确认的版本和干净的工作区开始，记录提交与代码树。改动后由独立的云端会话在相同基线上重建待交付的补丁，核对代码树再运行检查。独立验收通过后才可将同一份改动提交并推送至候选分支。
 
-在安装了 Swift 6.1 以上（含 SwiftPM 和 Swift Testing）、Python 3 和 Bash 的 Linux 云机上，进入仓库根目录执行以下命令。
+在安装了 Swift 6.1 以上（含 SwiftPM 和 Swift Testing）、Python 3.8 以上和 Bash 的 Linux 云机上，进入仓库根目录执行以下命令。
 
 ```sh
 git rev-parse HEAD 'HEAD^{tree}'
@@ -21,7 +21,13 @@ Scripts/test-portable
 git diff --check HEAD
 ```
 
-脚本复用当前版本的计数器源码与原测试，另运行版本编号和合成签名测试。核对三项 Swift、七项编号、四项签名的实际通过记录与退出码，按改动范围追加专项测试。这些用例也在 Mac 完整测试中，统计时只计一次。
+脚本运行当前版本的三项 Swift 计数器测试、七项版本编号测试和四项合成签名测试。每个进程必须正常退出。按 Swift Testing 的 xUnit 报告和 Python unittest 的逐项结果核对，每个预期方法须恰好通过一次。换名、漏项、跳过、重复或多出用例都会报错。调整测试名单时，同步审查 [预期名称](../Scripts/check_portable.py)。这些用例也在 Mac 完整测试中，统计时只计一次。
+
+Swift 合并核对所有 xUnit 报告，按本地名识别带命名空间的元素和属性。每项的 `classname` 和 `name` 必须分别匹配预期类名和方法名。根节点、套件和用例的结果必须一致。用于核对的同名属性值冲突时，检查失败。
+
+Python 沿用各测试文件的原入口，在 unittest 的开始和成功回调中用 `TestCase.id` 核对执行的类和方法。详细日志将说明首行缩进显示，允许版本号、括号和标点。说明文字不能代替用例。核对脚本兼容旧版方法名格式和 CRLF 换行，每项须有独立的成功结果，末尾须有且仅有一组成功汇总。
+
+入口或核对脚本有改动时，另跑 `python3 -B Verification/test_portable.py -v`。这组专项测试不计入原 14 项。显示标题、执行顺序或方法体的调整不需要更新名单。便携入口无法判断数值断言是否仍足够严格，也未运行 `SamplingTests.swift` 的原生方法。审查时单独核对这些变更，保留 Mac 原生验收。
 
 Linux 检查不覆盖 AppKit 窗口、硬件、功耗和签名共享组。原生测试仍可在 Mac 上按下文运行。`SamplingTests.realMac` 根据 `hw.model` 区分 VirtualMac 与实体 Mac。只有虚拟磁盘的 VirtualMac 应能读到容量，读写速度保持缺测并显示原因。实体或未识别机型须取得读写速度。
 

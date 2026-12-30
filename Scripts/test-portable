@@ -24,22 +24,11 @@ let package = Package(
 )
 SWIFT
 
-swift test --package-path "$work" --jobs "${BARSPACE_JOBS:-3}" 2>&1 | tee "$work/swift.log"
-# A successful exit alone does not guarantee discovery or execution.
-for test in differential disablingAndSuspendingHaveDifferentEffectsOnTotals cpu; do
-    if ! grep -Fq "Test $test() passed" "$work/swift.log"; then
-        echo "Missing Swift Testing pass for SamplingTests.$test()" >&2
-        exit 1
-    fi
+# SwiftPM can add a -swift-testing suffix when XCTest is also enabled.
+swift test --package-path "$work" --jobs "${BARSPACE_JOBS:-3}" --xunit-output "$work/swift.xml" 2>&1
+python3 -B Scripts/check_portable.py swift "$work"/swift*.xml
+
+for suite in test_build_number test_signing; do
+    python3 -B Scripts/check_portable.py run "$suite" 2>&1 | tee "$work/$suite.log"
+    python3 -B Scripts/check_portable.py "$suite" "$work/$suite.log"
 done
-
-run_python_tests() {
-    python3 -B "Verification/$1.py" -v 2>&1 | tee "$work/$1.log"
-    if ! grep -Eq "^Ran $2 tests " "$work/$1.log" || ! grep -qx 'OK' "$work/$1.log"; then
-        echo "Expected $2 tests without skips in $1.py" >&2
-        exit 1
-    fi
-}
-
-run_python_tests test_build_number 7
-run_python_tests test_signing 4
