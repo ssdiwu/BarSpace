@@ -60,6 +60,63 @@ struct LocalPluginManifestTests {
         }
     }
 
+    @Test func mixedLibraryPreservesOrderSettingsAndUnicodeAcrossSaves() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("plugin.json")
+        try Data(json.utf8).write(to: file)
+        let plain = InstalledPlugin(plugin: try LocalPlugin.load(folder), enabled: false, shown: true)
+        let library = PluginLibrary(directory: folder)
+        try library.save([plain])
+
+        let text = String(repeating: "ệ", count: 40).decomposedStringWithCanonicalMapping
+        try #require(text.count == 40 && text.utf8.count > 160)
+        var fields = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        fields["id"] = "dev.example.accent"
+        fields["name"] = text
+        fields["author"] = text
+        fields["keywords"] = ["en": [text]]
+        var data = try JSONSerialization.data(withJSONObject: fields)
+        try #require(data.count <= 4096)
+        data.append(Data(repeating: 0x20, count: 4096 - data.count))
+        try data.write(to: file)
+        let hidden = InstalledPlugin(plugin: try LocalPlugin.load(folder), shown: false)
+        try library.save(library.load() + [hidden])
+
+        let reopened = PluginLibrary(directory: folder)
+        let items = try reopened.load()
+        try #require(items == [plain, hidden])
+        try reopened.save(items)
+        let restored = try PluginLibrary(directory: folder).load()
+        try #require(restored == [plain, hidden])
+        // Swift String equality alone would also accept a composed replacement.
+        let manifest = restored[1].plugin.manifest
+        let keyword = try #require(manifest.keywords?["en"]?.first)
+        for value in [manifest.name, manifest.author, keyword] {
+            #expect(value.utf8.elementsEqual(text.utf8))
+        }
+    }
+
+    @Test func rejectedLibraryWritePreservesTheLastReadableFile() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data(json.utf8).write(to: folder.appendingPathComponent("plugin.json"))
+        let item = InstalledPlugin(plugin: try LocalPlugin.load(folder), shown: false)
+        let library = PluginLibrary(directory: folder)
+        try library.save([item])
+        let file = folder.appendingPathComponent("LocalPlugins-v1.json")
+        let original = try Data(contentsOf: file)
+
+        var manifest = item.plugin.manifest
+        manifest.keywords = ["en": [String(repeating: "x", count: 41)]]
+        let invalid = InstalledPlugin(plugin: LocalPlugin(manifest: manifest, source: item.plugin.source))
+        #expect(throws: LocalPluginError.manifest) { try library.save([invalid]) }
+        #expect(try Data(contentsOf: file) == original)
+        #expect(throws: LocalPluginError.storage) { try library.save([item, item]) }
+        #expect(try Data(contentsOf: file) == original)
+        #expect(try PluginLibrary(directory: folder).load() == [item])
+    }
+
     @Test func bilingualManifestLimitsAndUnknownFields() throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -108,14 +108,21 @@ struct PluginLibrary {
         if fstatat(dir, Self.filename, &info, AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT { return [] }
         let data = try LocalPlugin.readFile(Self.filename, in: dir, limit: Self.maxBytes)
         let items = try JSONDecoder().decode([InstalledPlugin].self, from: data)
-        guard items.count <= 4, Set(items.map(\.id)).count == items.count else { throw LocalPluginError.storage }
-        for item in items { try item.plugin.validate() }
+        guard items.count <= 4 else { throw LocalPluginError.storage }
+        try validateContents(items)
         return items
+    }
+
+    // A replacement must pass the same identity and plugin checks as a fresh load.
+    private func validateContents(_ items: [InstalledPlugin]) throws {
+        guard Set(items.map(\.id)).count == items.count else { throw LocalPluginError.storage }
+        for item in items { try item.plugin.validate() }
     }
 
     func save(_ items: [InstalledPlugin]) throws {
         guard items.count <= 4 else { throw LocalPluginError.capacity }
         guard let directory else { return }
+        try validateContents(items)
         do {
             let data = try JSONEncoder().encode(items)
             guard data.count <= Self.maxBytes else { throw LocalPluginError.storage }
