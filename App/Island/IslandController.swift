@@ -5,7 +5,7 @@ import BarSpaceCore
 private final class IslandPanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         if event.type == .scrollWheel, let island = contentView as? IslandTrackingView,
-           island.handleShelfWheel(event, from: event.window, at: event.locationInWindow) { return }
+           island.handleShelfWheel(event, deliveredTo: self, from: event.window, at: event.locationInWindow) { return }
         super.sendEvent(event)
     }
 
@@ -13,6 +13,36 @@ private final class IslandPanel: NSPanel {
     override var canBecomeKey: Bool { acceptKey }
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+// On a glass panel a wheel gesture can reach the window behind the island.
+// Give just the visible list a non-key surface underneath its existing controls.
+private final class ShelfBacking: NSPanel {
+    init(host: NSWindow, rect: NSRect) {
+        super.init(contentRect: rect, styleMask: [.nonactivatingPanel, .borderless],
+                   backing: .buffered, defer: false)
+        isReleasedWhenClosed = false
+        isRestorable = false
+        isExcludedFromWindowsMenu = true
+        animationBehavior = .none
+        hasShadow = false
+        hidesOnDeactivate = false
+        level = host.level
+        collectionBehavior = host.collectionBehavior
+        backgroundColor = .black
+        isOpaque = true
+        alphaValue = 0.12
+        contentView?.setAccessibilityElement(false)
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .scrollWheel, let island = parent?.contentView as? IslandTrackingView,
+           island.handleShelfWheel(event, deliveredTo: self, from: event.window, at: event.locationInWindow) { return }
+        super.sendEvent(event)
+    }
 }
 
 /// The unexpanded notch is a single black button. Keep the tracking and drop
@@ -97,6 +127,7 @@ final class IslandTrackingView: NSView {
     override func resizeSubviews(withOldSize oldSize: NSSize) {
         super.resizeSubviews(withOldSize: oldSize)
         alignExpansion()
+        scheduleShelfLayout()
     }
 
     private func alignExpansion() {
@@ -128,12 +159,106 @@ final class IslandTrackingView: NSView {
     }
 
     private weak var shelfHeader: ShelfMarker?
-    private weak var shelfRows: ShelfMarker?
+    private weak var shelfRows: ShelfMarker? {
+        didSet {
+            if oldValue !== shelfRows {
+                retireShelfBacking()
+                scheduleShelfLayout()
+            }
+        }
+    }
+    private var backing: ShelfBacking?
+    private var layoutPending = false
+    private var gesture: ShelfGesture?
+
+    private struct ShelfGesture {
+        weak var list: NSScrollView?
+        let group: ShelfGroup?
+        let hit: CGPoint
+        let time: TimeInterval
+        let fingersEnded: Bool
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if window !== newWindow { retireShelfBacking() }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    func retireShelfBacking() {
+        gesture = nil
+        guard let plate = backing else { return }
+        backing = nil
+        plate.parent?.removeChildWindow(plate)
+        plate.orderOut(nil)
+        plate.close()
+    }
+
+    // Wait for SwiftUI to finish installing the document and sizing the clip.
+    func scheduleShelfLayout() {
+        guard shelfRows != nil, !layoutPending else { return }
+        layoutPending = true
+        DispatchQueue.main.async { [weak self] in
+            self?.layoutPending = false
+            self?.syncShelfBacking()
+        }
+    }
+
+    private func liveShelf() -> (NSWindow, NSScrollView, ShelfGroup)? {
+        let state = rootView.state
+        guard let window, window.contentView === self, !window.ignoresMouseEvents,
+              state.phase.isOpen, state.visible, !state.dropActive, state.geometry != nil,
+              let hosting, hosting.superview === self, let rows = shelfRows, let group = rows.group,
+              rows.isDescendant(of: hosting), !rows.isHiddenOrHasHiddenAncestor,
+              let scroll = rows.enclosingScrollView, scroll.window === window,
+              scroll.isDescendant(of: hosting), !scroll.visibleRect.isEmpty,
+              IslandShelfLayout.acceptsWheel(rootView.model, selection: state.shelfGroup, rows: group)
+        else { return nil }
+        return (window, scroll, group)
+    }
+
+    private func shelfFrame(_ scroll: NSScrollView, in host: NSWindow) -> CGRect {
+        let area = scroll.bounds.intersection(scroll.visibleRect)
+        guard !area.isEmpty else { return .zero }
+        return host.convertToScreen(scroll.convert(area, to: nil))
+    }
+
+    private var offscreenTest: Bool {
+        #if BARSPACE_NATIVE_TESTS
+        return rootView.model.testing && window?.isVisible == false
+        #else
+        return false
+        #endif
+    }
+
+    func syncShelfBacking() {
+        guard let (host, scroll, _) = liveShelf(), host.isVisible || offscreenTest,
+              !host.isMiniaturized else { retireShelfBacking(); return }
+        let rect = shelfFrame(scroll, in: host)
+        guard !rect.isEmpty, host.frame.contains(rect) else { retireShelfBacking(); return }
+        let plate = backing ?? ShelfBacking(host: host, rect: rect)
+        backing = plate
+        if plate.frame != rect { plate.setFrame(rect, display: false) }
+        guard !offscreenTest else { return }
+        if plate.parent == nil { host.addChildWindow(plate, ordered: .below) }
+        if !plate.isVisible { plate.order(.below, relativeTo: host.windowNumber) }
+    }
+
+    #if BARSPACE_NATIVE_TESTS
+    var testShelfBacking: NSWindow? { backing }
+    #endif
+
 
     // SwiftUI can mount a new group's document before dismantling the old one.
     final class ShelfMarker: NSView {
         var header = false
-        var group: ShelfGroup?
+        var group: ShelfGroup? {
+            didSet {
+                if oldValue != group, owner?.shelfRows === self {
+                    owner?.retireShelfBacking()
+                    owner?.scheduleShelfLayout()
+                }
+            }
+        }
         private weak var owner: IslandTrackingView?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -153,28 +278,53 @@ final class IslandTrackingView: NSView {
         }
     }
 
-    func handleShelfWheel(_ event: NSEvent, from source: NSWindow?, at point: NSPoint) -> Bool {
-        let state = rootView.state
-        guard event.type == .scrollWheel, let window, source === window, window.contentView === self,
-              !window.ignoresMouseEvents, state.phase.isOpen, state.visible, !state.dropActive,
-              let plan = state.geometry, plan.interactionFrame(in: bounds).contains(convert(point, from: nil)),
-              let hosting, hosting.superview === self, let rows = shelfRows, rows.isDescendant(of: hosting),
-              !rows.isHiddenOrHasHiddenAncestor, let scroll = rows.enclosingScrollView,
-              scroll.isDescendant(of: hosting), !scroll.visibleRect.isEmpty else { return false }
-        // An unclipped SwiftUI marker's visibleRect can extend across the
-        // entire host. Limit wheel handling to each view's own visible bounds.
+    // Dispatch only between this panel and its own backing. A trackpad sequence
+    // can switch windows or lose its source during inertia. Keep its original hit
+    // in host coordinates, rechecking the live document and bounds on every step.
+    func handleShelfWheel(_ event: NSEvent, deliveredTo recipient: NSWindow? = nil,
+                          from source: NSWindow?, at location: NSPoint) -> Bool {
+        guard event.type == .scrollWheel else { return false }
+        let previous = gesture
+        gesture = nil
+        guard let (host, scroll, group) = liveShelf(), let plan = rootView.state.geometry,
+              host.isVisible || offscreenTest else { return false }
+        let target = recipient ?? host
+        if target !== host || (source != nil && source !== host) {
+            guard let plate = backing, target === host || target === plate,
+                  source == nil || source === host || source === plate,
+                  offscreenTest || (plate.parent === host && plate.isVisible),
+                  plate.frame == shelfFrame(scroll, in: host) else { return false }
+        }
+        let phase = event.phase, inertia = event.momentumPhase
+        let now = event.timestamp > 0 ? event.timestamp : ProcessInfo.processInfo.systemUptime
+        let phased = !phase.isEmpty || !inertia.isEmpty
+        let cancelled = phase.contains(.cancelled) || inertia.contains(.cancelled)
+        let continuing = phased && !phase.contains(.began) && !phase.contains(.mayBegin)
+        let point: NSPoint
+        if continuing {
+            // A changed or momentum event cannot start a new gesture after
+            // switching groups, detaching a document, cancelling or timing out.
+            guard let previous, previous.list === scroll, previous.group == group,
+                  now >= previous.time, now - previous.time < 0.55,
+                  !previous.fingersEnded || !inertia.isEmpty else { return false }
+            point = previous.hit
+        } else if let source {
+            point = source === host ? location : host.convertPoint(fromScreen: source.convertPoint(toScreen: location))
+        } else { return false }
+        guard plan.interactionFrame(in: bounds).contains(convert(point, from: nil)) else { return false }
         func containsPointer(_ view: NSView) -> Bool {
             view.bounds.intersection(view.visibleRect).contains(view.convert(point, from: nil))
         }
         if !containsPointer(scroll) {
-            guard let header = shelfHeader, header.group == rows.group, header.isDescendant(of: hosting),
-                  !header.isHiddenOrHasHiddenAncestor,
-                  containsPointer(header) else { return false }
+            guard continuing || (target === host && source === host), let header = shelfHeader,
+                  header.group == group, let hosting, header.isDescendant(of: hosting),
+                  !header.isHiddenOrHasHiddenAncestor, containsPointer(header) else { return false }
         }
-        // Selection may already have changed while the previous page is still attached.
-        guard IslandShelfLayout.acceptsWheel(rootView.model, selection: state.shelfGroup, rows: rows.group) else {
-            return false
+        if phased && !cancelled && !inertia.contains(.ended) {
+            gesture = ShelfGesture(list: scroll, group: group, hit: point, time: now,
+                                   fingersEnded: phase.contains(.ended) || !inertia.isEmpty)
         }
+        if cancelled { return true }
         // A SwiftUI scroll view can ignore phased events forwarded from sendEvent.
         // Move its existing viewport once per delta, including system momentum.
         // Keep the event here even at a boundary or on a zero-delta phase change.
@@ -222,6 +372,7 @@ final class IslandTrackingView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         installTrackingAreaIfNeeded()
+        scheduleShelfLayout()
     }
 
     private func installTrackingAreaIfNeeded() {
@@ -283,6 +434,7 @@ final class IslandTrackingView: NSView {
             guard let self, self.state.phase.isOpen, !self.state.dropActive,
                   let frame = self.state.panelFrame(for: self.model) else { return }
             if self.targetFrame != frame { self.resize(to: frame, animated: true) }
+            (self.panel?.contentView as? IslandTrackingView)?.scheduleShelfLayout()
         }
         state.jump = { [weak self] route in
             guard let self, let anchor = self.anchor else { return }
@@ -541,11 +693,14 @@ final class IslandTrackingView: NSView {
 
     private func position(animated: Bool) {
         guard let panel, !suppressed, let frame = state.panelFrame(for: model) else { return }
-        (panel.contentView as? IslandTrackingView)?.present()
+        let content = panel.contentView as? IslandTrackingView
+        if !state.phase.isOpen || state.dropActive { content?.retireShelfBacking() }
+        content?.present()
         resize(to: frame, animated: animated)
         panel.hasShadow = state.phase.isOpen
         panel.acceptKey = state.phase == .pinned
         if !panel.isVisible { panel.orderFrontRegardless() }
+        content?.scheduleShelfLayout()
         if panel.acceptKey { panel.makeKey() }
         else if panel.isKeyWindow { panel.resignKey() }
         if state.phase.isOpen { observe() } else { removeMonitors() }
@@ -563,6 +718,8 @@ final class IslandTrackingView: NSView {
                     context.duration = state.phase == .resting ? 0.14 : 0.2
                     context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                     panel.animator().setFrame(frame, display: true)
+                } completionHandler: { [weak panel] in
+                    (panel?.contentView as? IslandTrackingView)?.scheduleShelfLayout()
                 }
             } else { panel.setFrame(frame, display: true) }
         }
@@ -616,7 +773,10 @@ final class IslandTrackingView: NSView {
             guard let self else { return event }
             if event.type == .keyDown {
                 if event.keyCode == 53 { self.collapse(); return nil }
-            } else if event.window !== self.panel { self.collapse() }
+            } else if event.window !== self.panel &&
+                        !(event.window is ShelfBacking && event.window?.parent === self.panel) {
+                self.collapse()
+            }
             return event
         }
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
@@ -639,6 +799,7 @@ final class IslandTrackingView: NSView {
         model.islandExpanded = false
         wasMouseInside = false
         wings?.orderOut(nil)
+        (panel?.contentView as? IslandTrackingView)?.retireShelfBacking()
         panel?.orderOut(nil)
         targetFrame = nil
         display = nil
