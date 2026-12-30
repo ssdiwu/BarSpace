@@ -164,6 +164,51 @@ func expectedLabel(_ chinese: String, _ english: String) -> String {
         }
     }
 
+    @Test func fullBatteryUsesTheBoltInBothMenuLayoutsAndPreviews() throws {
+        _ = NSApplication.shared
+        var trend = MenuChargeTrend()
+        var sample = Readings()
+        sample.battery.present = true
+        sample.battery.plugged = true
+        sample.battery.charge = .init(value: 100)
+        sample.battery.state = .charged
+        sample[.level] = 100
+        sample[.watts] = 0
+        trend.apply(to: &sample, charging: false, at: 0)
+        var reverse = sample
+        reverse.battery.state = .drawingWhileConnected
+        reverse[.watts] = -1.9
+        trend.apply(to: &reverse, charging: false, at: 1)
+        var holding = reverse
+        holding[.level] = 99
+        trend.apply(to: &holding, charging: false, at: 2)
+        var drawing = holding
+        drawing[.level] = 98
+        trend.apply(to: &drawing, charging: false, at: 3)
+        #expect(reverse.menuSupply.symbol == "bolt.fill" && holding.menuSupply.symbol == "bolt.fill")
+        #expect(drawing.menuSupply.symbol == "arrow.down.right")
+        for pair in [false, true] {
+            var prefs = Preferences()
+            prefs.pairs.removeAll()
+            if pair {
+                let paired = prefs.pair(.battery, .cpu)
+                try #require(paired)
+            }
+            var bar = BarDrawing(prefs, sample, History())
+            let baseline = try #require(bar.image().tiffRepresentation)
+            let preview = try #require(bar.image(preview: true).tiffRepresentation)
+            bar.refresh(reverse, History())
+            #expect(bar.image().tiffRepresentation == baseline)
+            #expect(bar.image(preview: true).tiffRepresentation == preview)
+            #expect(bar.description.contains(Supply.charged.title))
+            bar.refresh(holding, History())
+            #expect(bar.description.contains(Supply.powered.title))
+            bar.refresh(drawing, History())
+            #expect(bar.description.contains(Supply.drawingWhileConnected.title))
+            #expect(bar.image().tiffRepresentation != baseline)
+        }
+    }
+
     @Test func menuStatusStaysStableInBothRingsAndStackedRowsAtTheLimit() throws {
         _ = NSApplication.shared
         var stable = Readings()

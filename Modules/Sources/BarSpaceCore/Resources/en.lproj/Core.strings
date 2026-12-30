@@ -1,6 +1,7 @@
 "Core.appearance.dark" = "Dark";
 "Core.appearance.light" = "Light";
 "Core.appearance.system" = "System";
+"Core.battery.afterFull" = "Still plugged in. The bolt stays at 99% after a full charge.";
 "Core.battery.charged" = "The battery is fully charged. Your Mac is using external power.";
 "Core.battery.checking" = "The system updated the limit. Checking charging status.";
 "Core.battery.cycle" = "%@ cycle";

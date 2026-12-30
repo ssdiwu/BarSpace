@@ -8,6 +8,7 @@ public enum Supply: String, Codable, Sendable, CaseIterable {
     case charging = "正在充电"
     case reportedCharging
     case powered = "外接供电"
+    case connectedAfterFull
     case paused = "暂未充电"
     case limited = "已达上限"
     case charged = "已充满"
@@ -19,7 +20,7 @@ public enum Supply: String, Codable, Sendable, CaseIterable {
         case .drawingWhileConnected: L10n.text("Core.supply.drawingWhileConnected")
         case .charging: L10n.text("Core.supply.charging")
         case .reportedCharging: L10n.text("Core.supply.reportedCharging")
-        case .powered: L10n.text("Core.supply.powered")
+        case .powered, .connectedAfterFull: L10n.text("Core.supply.powered")
         case .paused: L10n.text("Core.supply.paused")
         case .limited: L10n.text("Core.supply.limited")
         case .charged: L10n.text("Core.supply.charged")
@@ -30,10 +31,10 @@ public enum Supply: String, Codable, Sendable, CaseIterable {
         switch self {
         case .unknown: "questionmark"
         case .noBattery, .powered: "powerplug.fill"
-        case .charging: "bolt.fill"
+        case .charging, .charged, .connectedAfterFull: "bolt.fill"
         case .reportedCharging: "bolt"
         case .paused: "pause.fill"
-        case .limited, .charged: "checkmark"
+        case .limited: "checkmark"
         case .onBattery: "battery.50percent"
         case .drawingWhileConnected: "arrow.down.right"
         }
@@ -46,7 +47,7 @@ public enum Supply: String, Codable, Sendable, CaseIterable {
         case .drawingWhileConnected: L10n.text("Core.supply.compact.drawingWhileConnected")
         case .charging: L10n.text("Core.supply.compact.charging")
         case .reportedCharging: L10n.text("Core.supply.compact.reportedCharging")
-        case .powered: L10n.text("Core.supply.compact.powered")
+        case .powered, .connectedAfterFull: L10n.text("Core.supply.compact.powered")
         case .paused: L10n.text("Core.supply.compact.paused")
         case .limited: L10n.text("Core.supply.compact.limited")
         case .charged: L10n.text("Core.supply.compact.charged")
@@ -58,7 +59,7 @@ public enum Supply: String, Codable, Sendable, CaseIterable {
         guard connected else { return .onBattery }
         if drawingWhileConnected { return .drawingWhileConnected }
         if charging { return .charging }
-        if let level, level >= 99.5 || (full && level >= 99) { return .charged }
+        if let level, level >= 99.5 { return .charged }
         if let limit, limit < 100, let level, level >= Double(limit) { return .limited }
         if full { return .powered }
         return .paused
@@ -111,15 +112,35 @@ public struct AdapterContract: Equatable, Sendable {
     }
 }
 
-/// Only the compact status follows the trend. Keep the instantaneous state
-/// and signed watts intact for the detail panel and its history.
+/// Keep physical power flow separate from the visible supply status.
+/// Only the menu also smooths brief reversals during ordinary charging.
 public struct MenuChargeTrend: Sendable {
     private var samples: [(time: TimeInterval, watts: Double, drawing: Bool)] = []
     private var sustained = false
+    private var fullSession: (time: TimeInterval, holding: Bool)?
     public init() {}
 
     public mutating func apply(to reading: inout Readings, charging: Bool?, at now: TimeInterval) {
         reading.battery.menuCharging = nil
+        let previous = fullSession.flatMap { now > $0.time && now - $0.time < 3 ? $0 : nil }
+        fullSession = nil
+        let level = reading.externalLevel
+        reading.battery.afterFull = previous?.holding == true && level == 99
+        if reading.fullSupply != nil {
+            // A full battery need not report IsCharging or positive current.
+            self = Self()
+            if now.isFinite { fullSession = (now, true) }
+            reading.battery.minutesToFull = nil
+            return
+        }
+        if previous != nil, let level, level < 100,
+           !(reading.battery.state == .charging && (reading[.watts] ?? 0) >= 0.05) {
+            // Once below 99%, use actual flow until charging resumes. A slight
+            // rebound or an idle sample must not start a new full session.
+            self = Self()
+            fullSession = (now, false)
+            return
+        }
         guard charging == true, reading.battery.present, reading.battery.plugged == true,
               reading.menuSupply == .charging || reading.menuSupply == .drawingWhileConnected,
               let watts = reading[.watts], now.isFinite else {
@@ -148,6 +169,7 @@ public struct BatteryInfo: Equatable, Sendable {
     public var plugged: Bool?
     public var state = Supply.unknown
     fileprivate var menuCharging: Bool?
+    fileprivate var afterFull = false
     public var runtimeMinutes: Int?
     public var minutesToFull: Int?
     public var healthDescription: String?
@@ -174,7 +196,11 @@ public struct BatteryInfo: Equatable, Sendable {
     /// A charge limit is a ceiling. Neither a limit change nor the absence of
     /// current tells us which system policy, if any, is holding charging back.
     public func explanation(watts: Double?) -> String? {
-        switch state {
+        explanation(for: state, watts: watts)
+    }
+
+    fileprivate func explanation(for supply: Supply, watts: Double?) -> String? {
+        switch supply {
         case .limited:
             guard let limit = charge.value, limit < 100 else { return L10n.text("Core.battery.checking") }
             return L10n.format("Core.battery.limited", limit)
@@ -188,6 +214,7 @@ public struct BatteryInfo: Equatable, Sendable {
             return nil
         case .reportedCharging: return L10n.text("Core.battery.unverified")
         case .charged: return L10n.text("Core.battery.charged")
+        case .connectedAfterFull: return L10n.text("Core.battery.afterFull")
         case .drawingWhileConnected:
             if confirmedLoadDeficit, let watts, watts <= -0.05 {
                 return L10n.text("Core.battery.supplementing")
@@ -260,7 +287,32 @@ public struct Readings: Equatable, Sendable {
         return min(1, max(0, value / 100))
     }
 
+    // Match the whole percentage shown in the panel. A lower charge limit
+    // has its own checkmark and must never be treated as a full connection.
+    fileprivate var externalLevel: Double? {
+        guard battery.present, battery.plugged == true, battery.state != .noBattery,
+              battery.state != .onBattery, let level = self[.level], (0...100).contains(level)
+        else { return nil }
+        if let limit = battery.charge.value, (80..<100).contains(limit) {
+            return nil
+        }
+        return level.rounded(.toNearestOrEven)
+    }
+
+    fileprivate var fullSupply: Supply? {
+        switch externalLevel {
+        case 100: .charged
+        case 99 where battery.afterFull: .connectedAfterFull
+        default: nil
+        }
+    }
+
+    public var supplyExplanation: String? {
+        battery.explanation(for: fullSupply ?? battery.state, watts: self[.watts])
+    }
+
     public var menuSupply: Supply {
+        if let fullSupply { return fullSupply }
         guard battery.present, battery.plugged == true,
               battery.state != .noBattery, battery.state != .onBattery else { return battery.state }
         if battery.charge.error == nil, let limit = battery.charge.value, (80..<100).contains(limit),
@@ -279,7 +331,7 @@ public struct Readings: Equatable, Sendable {
 
     public func string(_ key: Field, mode: ValueFormat = .detail) -> String {
         if key == .supply {
-            return mode == .detail ? battery.state.title : menuSupply.compact
+            return mode == .detail ? (fullSupply ?? battery.state).title : menuSupply.compact
         }
         guard let n = self[key], abs(n) < 1.0e18 else { return "—" }
         if key.isPercentage { return Format.whole(n) + (mode == .dial ? "" : "%") }

@@ -316,7 +316,94 @@ extension SamplingTests {
         #expect(r.menuSupply == .drawingWhileConnected)
         r.battery.charge = .init(value: 100)
         r[.level] = 100
+        #expect(r.menuSupply.symbol == "bolt.fill")
+        #expect(r.battery.state == .drawingWhileConnected)
+        r[.level] = 99
         #expect(r.menuSupply == .drawingWhileConnected)
+    }
+
+    @Test func fullOnExternalPowerKeepsTheBoltUntilTwoDisplayedPointsAreLost() {
+        var trend = MenuChargeTrend()
+        var history = History()
+        var time = 0.0
+        func next(_ level: Double, _ watts: Double?, connected: Bool? = true,
+                  charging: Bool = false, limit: Int? = 100) -> Readings {
+            var r = Readings()
+            var data: [String: NSNumber] = ["level": NSNumber(value: level),
+                "charging": NSNumber(value: charging), "toFull": 12]
+            if let connected { data["external"] = NSNumber(value: connected) }
+            r.fillBattery(data, sensors: nil, limit: .init(value: limit), health: nil, adapter: nil,
+                          live: LivePower(input: 76.1, load: 80.1, battery: watts, fromCurrent: watts))
+            trend.apply(to: &r, charging: charging, at: time)
+            history.add(r, at: time, enabled: [.battery])
+            time += 1
+            return r
+        }
+        let drawing = Supply.drawingWhileConnected
+        #expect(next(99, -1.9).menuSupply == drawing)
+        let full = next(100, -1.9)
+        #expect(full.battery.state == drawing && full[.watts] == -1.9)
+        #expect(full.menuSupply.symbol == "bolt.fill" && full.string(.supply) == Supply.charged.title)
+        #expect(full.menuAccessibilityValue(.supply) == Supply.charged.title)
+        #expect(full.supplyExplanation == L10n.text("Core.battery.charged"))
+        #expect(full.string(.supply, mode: .compact) == Supply.charged.compact)
+        let series = [0.0, -1.9, 4, -14, -9, -1, 0, -3.4, -8, -12, -4, -5, -9, -7, -11, -5]
+        for (i, w) in series.enumerated() {
+            let r = next(i < 4 ? 100 : 99, w, charging: i >= 3)
+            #expect(r.menuSupply.symbol == "bolt.fill")
+            #expect(r.string(.supply) == (i < 4 ? Supply.charged.title : Supply.powered.title))
+            #expect(r.menuAccessibilityValue(.supply) == r.string(.supply))
+            #expect(r.supplyExplanation == L10n.text(i < 4 ? "Core.battery.charged" : "Core.battery.afterFull"))
+            #expect(r[.watts] == w && r.battery.minutesToFull == nil)
+            #expect(IslandNotice.power(from: full.battery, to: r.battery) == nil)
+        }
+        #expect(Array(history[.watts].compactMap(\.value).suffix(series.count)) == series)
+        #expect(next(98.6, nil).menuSupply.symbol == "bolt.fill")
+        for _ in 0..<4 { #expect(next(98, -7, charging: true).menuSupply == drawing) }
+        #expect(next(99, -2).menuSupply == drawing)
+        #expect(next(99.5, -2, limit: nil).menuSupply.symbol == "bolt.fill")
+        let unplugged = next(100, -2, connected: false)
+        #expect(unplugged.menuSupply == .onBattery)
+        #expect(IslandNotice.power(from: full.battery, to: unplugged.battery) == .powerDisconnected(nil))
+        #expect(next(99, -2).menuSupply == drawing)
+        _ = next(100, 0)
+        #expect(next(99, -2, connected: nil).menuSupply == .unknown)
+        #expect(next(99, -2).menuSupply == drawing)
+        _ = next(100, 0)
+        #expect(next(99, -2, limit: 95).menuSupply == drawing)
+        #expect(next(95, -2, limit: 95).menuSupply == .limited)
+        _ = next(100, 0)
+        #expect(next(-1, -2).menuSupply != .charged)
+        #expect(next(99, -2).menuSupply == drawing)
+        _ = next(100, 0)
+        time += 4
+        #expect(next(99, -2).menuSupply == drawing)
+        _ = next(100, 0)
+        #expect(next(98, 2, charging: true).menuSupply == .charging)
+        _ = next(100, 0)
+        for _ in 0..<3 { #expect(next(98, -0.4, charging: true).menuSupply == drawing) }
+        #expect(next(98, 2, charging: true).menuSupply == .charging)
+        _ = next(100, 0)
+        #expect(next(99, -1.9).menuSupply.symbol == "bolt.fill")
+        _ = next(100, 0)
+        #expect(next(98, 0).menuSupply != drawing)
+        _ = next(100, 0)
+        _ = next(99, -0.4, charging: true)
+        for level in [98.0, 99, 98] {
+            #expect(next(level, -0.4, charging: true).menuSupply == drawing)
+        }
+        _ = next(98, 0)
+        #expect(next(98, -0.4, charging: true).menuSupply == drawing)
+        #expect(next(99, 2.5, charging: true).menuSupply == .charging)
+        #expect(next(99, -0.4, charging: true).menuSupply == .charging)
+        var fresh = Readings()
+        fresh.fillBattery(["external": 1, "charging": 0, "full": 1, "level": 99], sensors: nil,
+                          limit: .init(value: 100), health: nil, adapter: nil)
+        #expect(fresh.menuSupply == .powered)
+        var capped = next(100, -1.9, limit: 95)
+        capped.battery.charge = .init(value: 95, error: "settingsOnly")
+        #expect(capped.menuSupply == drawing)
+        #expect(capped.string(.supply) == drawing.title)
     }
 
     @Test func neverExplainPowerFromMixedOrStaleReadings() {

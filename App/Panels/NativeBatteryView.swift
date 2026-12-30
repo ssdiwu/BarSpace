@@ -97,7 +97,7 @@ import BarSpaceCore
         guard b.present, adjustable, state.supported.count <= 11, model.chargeError == nil,
             r.unavailable[.battery] == nil
         else { return false }
-        hint = model.busyCharging ? nil : b.explanation(watts: r[.watts])
+        hint = model.busyCharging ? nil : r.supplyExplanation
         if let hint, width(hint, 11.5) > 345 { return false }
         let desired = NSSize(width: 400, height: 538 + noteHeight)
         samples = model.history[.watts]

@@ -288,7 +288,7 @@ struct PluginDetail: View {
                     if enabled && model.readings.battery.present {
                         ChargeLimitView(model: model).padding(.vertical, 11)
                         if !model.busyCharging, model.chargeError == nil,
-                           let note = model.readings.battery.explanation(watts: model.readings[.watts]) {
+                           let note = model.readings.supplyExplanation {
                             Hint(note, icon: "info.circle").padding(.bottom, 10)
                         }
                         Divider()

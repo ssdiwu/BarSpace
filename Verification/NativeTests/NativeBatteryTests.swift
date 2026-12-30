@@ -93,6 +93,39 @@ import BarSpaceCore
         #expect(unplugged.contains { $0.accessibilityLabel() == L10n.text("UI.battery.timeLeft") })
     }
 
+    @Test
+    @available(macOS 26, *)
+    func fullPowerLabelsKeepTheActualNegativeReading() throws {
+        _ = NSApplication.shared
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let view = NativeBatteryView(model: model)
+        var trend = MenuChargeTrend()
+        var sample = Readings()
+        sample.battery.present = true
+        sample.battery.plugged = true
+        sample.battery.state = .drawingWhileConnected
+        sample.battery.charge = .init(value: 100, supported: [80, 85, 90, 95, 100])
+        sample.battery.inputWatts = 76.1
+        sample.battery.loadWatts = 80.1
+        sample.battery.contract = AdapterContract(millivolts: 20000, milliamps: 4500)
+        sample[.watts] = -1.9
+        let expected: [Supply] = [.charged, .powered, .drawingWhileConnected]
+        for (i, level) in [100.0, 99, 98].enumerated() {
+            sample[.level] = level
+            trend.apply(to: &sample, charging: false, at: Double(i))
+            model.setBatteryPreview(sample, history: History())
+            try #require(view.refresh())
+            let nodes = try #require(view.accessibilityChildren() as? [NSAccessibilityElement])
+            let status = nodes.first { $0.accessibilityLabel() == L10n.text("UI.battery.supply") }
+            let power = nodes.first { $0.accessibilityLabel() == L10n.text("UI.battery.power") }
+            #expect(status?.accessibilityValue() as? String == expected[i].title)
+            #expect(power?.accessibilityValue() as? String == sample.string(.watts))
+            #expect(sample[.watts] == -1.9)
+        }
+    }
+
     @Test(.enabled("减少透明度时沿用原面板") {
         await MainActor.run { NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
     })

@@ -288,7 +288,7 @@ struct StatusDetails: View {
             .background(.primary.opacity(0.043), in: RoundedRectangle(cornerRadius: 10))
             if r.battery.present {
                 ChargeLimitView(model: model)
-                if !model.busyCharging, model.chargeError == nil, let note = r.battery.explanation(watts: r[.watts]) {
+                if !model.busyCharging, model.chargeError == nil, let note = r.supplyExplanation {
                     Hint(note, icon: "info.circle")
                 }
                 PanelSeparator()

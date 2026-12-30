@@ -1,6 +1,7 @@
 "Core.appearance.dark" = "深色";
 "Core.appearance.light" = "浅色";
 "Core.appearance.system" = "跟随系统";
+"Core.battery.afterFull" = "电源仍已连接。满电后回落到 99% 时保留闪电图标。";
 "Core.battery.charged" = "电池已充满，正在使用外接电源。";
 "Core.battery.checking" = "系统已更新上限，正在核对充电状态。";
 "Core.battery.cycle" = "%@ 次";
