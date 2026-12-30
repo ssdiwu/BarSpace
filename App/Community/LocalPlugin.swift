@@ -7,6 +7,8 @@ enum LocalPluginError: LocalizedError {
 }
 
 struct LocalPlugin: Codable, Identifiable, Equatable, Sendable {
+    private static let manifestByteLimit = 4096
+
     struct Manifest: Codable, Equatable, Sendable {
         let apiVersion: Int
         let id, name, author, version, entry: String
@@ -32,7 +34,7 @@ struct LocalPlugin: Codable, Identifiable, Equatable, Sendable {
         let dir = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard dir >= 0 else { throw LocalPluginError.files }
         defer { close(dir) }
-        let data = try readFile("plugin.json", in: dir, limit: 4096)
+        let data = try readFile("plugin.json", in: dir, limit: manifestByteLimit)
         // Foundation also detects UTF-16/32. Raw NULs are never valid in UTF-8 JSON.
         guard !data.contains(0), String(data: data, encoding: .utf8) != nil else { throw LocalPluginError.files }
         guard let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -76,7 +78,9 @@ struct LocalPlugin: Codable, Identifiable, Equatable, Sendable {
     }
 
     static func validLine(_ text: String, limit: Int) -> Bool {
-        !text.isEmpty && text.utf8.count <= 160 && text.count <= limit &&
+        // A character can span several Unicode scalars. Bound saved fields by the
+        // manifest size. The renderer checks its own 96-byte limit before decoding.
+        !text.isEmpty && text.utf8.count <= manifestByteLimit && text.count <= limit &&
         text == text.trimmingCharacters(in: .whitespacesAndNewlines) &&
         text.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.union(.newlines).contains($0) }
     }

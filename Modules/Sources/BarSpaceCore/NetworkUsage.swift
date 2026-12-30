@@ -7,9 +7,12 @@ public enum UsagePeriod: String, Codable, CaseIterable, Sendable {
 
     func start(ending end: Date, calendar: Calendar) -> Date {
         if self == .last24Hours { return end.addingTimeInterval(-86_400) }
-        let midnight = calendar.startOfDay(for: end)
-        let offset = self == .month ? -29 : (self == .week ? -6 : 0)
-        return calendar.date(byAdding: .day, value: offset, to: midnight) ?? midnight
+        let today = calendar.startOfDay(for: end)
+        guard self != .today else { return today }
+        // Midnight may be skipped today or repeated on the first day.
+        // Resolve that day's earliest instant after shifting the date.
+        let firstDay = calendar.date(byAdding: .day, value: self == .week ? -6 : -29, to: today) ?? today
+        return calendar.startOfDay(for: firstDay)
     }
 }
 

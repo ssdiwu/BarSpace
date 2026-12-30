@@ -32,6 +32,34 @@ struct LocalPluginManifestTests {
         }
     }
 
+    @Test(arguments: ["name", "author", "keywords"])
+    func manifestLimitsCountCharactersAcrossUnicodeForms(_ field: String) throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var fields = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        func write(_ text: String) throws {
+            if field == "keywords" { fields[field] = ["en": [text]] }
+            else { fields[field] = text }
+            let data = try JSONSerialization.data(withJSONObject: fields)
+            try #require(data.count <= 4096)
+            try data.write(to: folder.appendingPathComponent("plugin.json"))
+        }
+
+        let composed = String(repeating: "ệ", count: 40)
+        let decomposed = composed.decomposedStringWithCanonicalMapping
+        try #require(decomposed.count == 40 && decomposed.utf8.count > 160)
+        for text in [composed, decomposed] {
+            try write(text)
+            let plugin = try LocalPlugin.load(folder)
+            #expect(plugin.manifest.matches(composed))
+            let library = PluginLibrary(directory: folder)
+            try library.save([InstalledPlugin(plugin: plugin, shown: false)])
+            #expect(try library.load() == [InstalledPlugin(plugin: plugin, shown: false)])
+            try write(text + "x")
+            #expect(throws: LocalPluginError.manifest) { try LocalPlugin.load(folder) }
+        }
+    }
+
     @Test func bilingualManifestLimitsAndUnknownFields() throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

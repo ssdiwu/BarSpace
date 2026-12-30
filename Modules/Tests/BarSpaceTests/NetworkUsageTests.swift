@@ -100,6 +100,56 @@ struct NetworkUsageTests {
         }
     }
 
+    @Test func firstDayOfCalendarWindowsWhenTodaySkipsMidnight() throws {
+        var cal = utc
+        cal.timeZone = try #require(TimeZone(identifier: "America/Santiago"))
+        let end = try #require(cal.date(from: DateComponents(year: 2024, month: 9, day: 8, hour: 12)))
+        let today = cal.startOfDay(for: end)
+        try #require(cal.component(.hour, from: today) == 1)
+
+        for (period, month, day, count) in [(UsagePeriod.week, 9, 2, 7), (.month, 8, 10, 30)] {
+            let start = try #require(cal.date(from: DateComponents(year: 2024, month: month, day: day, hour: 0)))
+            let usage = NetworkUsage()
+            // One minute on either side of the first day's midnight. Only the second belongs.
+            for (seconds, up, down) in [(-60, 0, 0), (0, 50, 70), (60, 61, 83)] {
+                usage.record(NetworkSample(date: start.addingTimeInterval(Double(seconds)), uptime: Double(seconds + 60),
+                                           counters: ["en0": .init(UInt64(up), UInt64(down))]))
+            }
+            let report = usage.report(period, ending: end, calendar: cal)
+            #expect(report.summary.start == start)
+            #expect(report.summary.upload == 11 && report.summary.download == 13)
+            #expect(report.rows.count == count && report.rows.last?.start == today)
+            #expect(report.rows.first?.start == start && report.rows.first?.total == 24)
+            #expect(report.rows.reduce(UInt64(0)) { $0 + $1.total } == report.summary.total)
+            #expect(usage.report(.today, ending: end, calendar: cal).summary.start == today)
+            #expect(usage.report(.last24Hours, ending: end, calendar: cal).summary.start == end.addingTimeInterval(-86_400))
+        }
+    }
+
+    @Test func calendarWindowsIncludeBothOccurrencesOfMidnight() throws {
+        var cal = utc
+        cal.timeZone = try #require(TimeZone(identifier: "America/Havana"))
+        // On November 3, 2024, both 04:00 and 05:00 UTC were local midnight.
+        let start = try #require(utc.date(from: DateComponents(year: 2024, month: 11, day: 3, hour: 4)))
+        let usage = NetworkUsage()
+        for offset in [0, 3600] {
+            let instant = start.addingTimeInterval(Double(offset))
+            try #require(cal.component(.hour, from: instant) == 0)
+            for t in [0, 60] {
+                usage.record(NetworkSample(date: instant.addingTimeInterval(Double(t)), uptime: Double(offset + t),
+                                           counters: ["en0": .init(UInt64(t), 0)]))
+            }
+            usage.interrupt()
+        }
+        for (period, month, day) in [(UsagePeriod.week, 11, 9), (.month, 12, 2)] {
+            let end = try #require(cal.date(from: DateComponents(year: 2024, month: month, day: day, hour: 12)))
+            let report = usage.report(period, ending: end, calendar: cal)
+            #expect(report.summary.start == start && report.summary.upload == 120)
+            #expect(report.rows.first?.end == start.addingTimeInterval(25 * 3600))
+            #expect(report.rows.first?.upload == 120)
+        }
+    }
+
     @Test func batchedSaveReopenExclusiveWriterAndClear() throws {
         let dir = temp(), fm = FileManager.default
         defer { try? fm.removeItem(at: dir) }
