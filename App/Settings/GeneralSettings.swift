@@ -2,40 +2,89 @@ import SwiftUI
 import BarSpaceCore
 import ServiceManagement
 
+private struct BackgroundSlider: View {
+    let model: AppModel
+    let field: WritableKeyPath<Preferences, Int>
+    let title: String
+    let surface: String
+    let identifier: String
+    @State private var draft: Double?
+
+    var body: some View {
+        let value = Binding<Double>(
+            get: { draft ?? Double(model.prefs[keyPath: field]) },
+            set: { amount in
+                if draft != nil { draft = amount }
+                else { model.change { $0[keyPath: field] = Int(amount.rounded()) } }
+            })
+        let percent = Int(value.wrappedValue.rounded()).formatted(.percent.scale(1))
+        SettingLine(title) {
+            HStack(spacing: 8) {
+                let range = Preferences.panelOpacityRange
+                Slider(value: value, in: Double(range.lowerBound)...Double(range.upperBound), step: 1) { editing in
+                    if editing {
+                        draft = value.wrappedValue
+                    } else if let final = draft {
+                        draft = nil
+                        model.change { $0[keyPath: field] = Int(final.rounded()) }
+                    }
+                }
+                .accessibilityLabel(surface + " · " + title)
+                .accessibilityValue(percent)
+                .accessibilityIdentifier("BarSpace." + identifier)
+                Text(percent).monospacedDigit().frame(width: 52, alignment: .trailing)
+                    .accessibilityHidden(true)
+            }.frame(width: 244)
+        }
+    }
+}
+
+struct BackgroundSettings: View {
+    let model: AppModel
+    let reduceTransparency: Bool
+
+    @ViewBuilder
+    private func backgroundControls(_ surface: String, id: String,
+                                    opacity: WritableKeyPath<Preferences, Int>,
+                                    frost: WritableKeyPath<Preferences, Int>) -> some View {
+        HStack {
+            Text(surface).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(L10n.text("Settings.general.clearFrost")) {
+                model.change { $0[keyPath: opacity] = 0; $0[keyPath: frost] = 100 }
+            }
+            .accessibilityLabel(surface + " · " + L10n.text("Settings.general.clearFrost"))
+            .accessibilityIdentifier("BarSpace." + id + "ClearFrost")
+            Button(L10n.text("Settings.general.restoreGlass")) {
+                model.change { $0[keyPath: opacity] = 100; $0[keyPath: frost] = 0 }
+            }
+            .accessibilityLabel(surface + " · " + L10n.text("Settings.general.restoreGlass"))
+            .accessibilityIdentifier("BarSpace." + id + "RestoreGlass")
+        }
+        .controlSize(.small).padding(.top, 9)
+        BackgroundSlider(model: model, field: opacity, title: L10n.text("Settings.general.opacity"),
+                         surface: surface, identifier: id + "Opacity")
+        BackgroundSlider(model: model, field: frost, title: L10n.text("Settings.general.frost"),
+                         surface: surface, identifier: id + "Frost")
+    }
+
+    var body: some View {
+        SettingSection(L10n.text("Settings.general.background"),
+                       note: reduceTransparency ? L10n.text("Settings.general.reduced")
+                                                : L10n.text("Settings.general.frostNote")) {
+            backgroundControls(L10n.text("Settings.general.panel"), id: "Panel",
+                               opacity: \.panelOpacity, frost: \.panelFrost)
+            Divider()
+            backgroundControls(L10n.text("Settings.general.expandedIsland"), id: "Island",
+                               opacity: \.islandOpacity, frost: \.islandFrost)
+        }
+        .disabled(reduceTransparency)
+    }
+}
+
 struct GeneralSettings: View {
     let model: AppModel
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var editingOpacity: Double?
-
-    private var opacityControl: some View {
-        let bounds = Preferences.panelOpacityRange
-        let value = Binding<Double>(
-            get: { editingOpacity ?? Double(model.prefs.panelOpacity) },
-            set: { newValue in
-                if editingOpacity != nil { editingOpacity = newValue }
-                else { model.change { $0.panelOpacity = Int(newValue.rounded()) } }
-            })
-        let label = L10n.text("Settings.general.panelOpacity")
-        let percent = Int(value.wrappedValue.rounded()).formatted(.percent.scale(1))
-        return SettingLine(label, note: reduceTransparency ? L10n.text("Settings.general.reduced")
-                                                           : L10n.text("Settings.general.nativeGlass")) {
-            HStack(spacing: 8) {
-                Slider(value: value, in: Double(bounds.lowerBound)...Double(bounds.upperBound), step: 1) { editing in
-                    if editing {
-                        editingOpacity = value.wrappedValue
-                    } else if let final = editingOpacity {
-                        editingOpacity = nil
-                        model.change { $0.panelOpacity = Int(final.rounded()) }
-                    }
-                }
-                .accessibilityLabel(label)
-                .accessibilityValue(percent)
-                .accessibilityIdentifier("BarSpace.PanelOpacity")
-                Text(percent).monospacedDigit().frame(width: 52, alignment: .trailing)
-                    .accessibilityHidden(true)
-            }.frame(width: 244).disabled(reduceTransparency)
-        }.fixedSize(horizontal: false, vertical: true)
-    }
 
     var body: some View {
         SettingSection(L10n.text("Settings.general.startup")) {
@@ -55,10 +104,9 @@ struct GeneralSettings: View {
                     ForEach(Appearance.allCases) { item in Text(item.title).tag(item) }
                 }.labelsHidden().pickerStyle(.segmented).frame(width: 244)
             }
-            if #available(macOS 26.0, *) {
-                Divider()
-                opacityControl
-            }
+        }
+        if #available(macOS 26.0, *) {
+            BackgroundSettings(model: model, reduceTransparency: reduceTransparency)
         }
         SettingSection(L10n.text("Settings.general.links")) {
             JumpRow(text: L10n.text("Settings.overview"), symbol: "square.grid.2x2", detail: L10n.format("Settings.general.itemCount", model.prefs.overviewItems.count)) {

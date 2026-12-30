@@ -11,8 +11,14 @@
 "Settings.filter.all" = "全部";
 "Settings.filter.label" = "筛选";
 "Settings.filter.setup" = "待处理";
-"Settings.general.panelOpacity" = "面板与灵动岛不透明度";
-"Settings.general.nativeGlass" = "只影响面板和已展开的灵动岛背景。100% 保留原生玻璃效果。";
+"Settings.general.background" = "背景";
+"Settings.general.panel" = "菜单栏弹窗";
+"Settings.general.expandedIsland" = "展开的灵动岛";
+"Settings.general.opacity" = "不透明度";
+"Settings.general.frost" = "磨砂度";
+"Settings.general.clearFrost" = "通透磨砂";
+"Settings.general.restoreGlass" = "还原";
+"Settings.general.frostNote" = "「通透磨砂」将玻璃底色降至 0%，磨砂调至 100%。文字和图标保持清晰。";
 "Settings.general.reduced" = "系统已开启「减少透明度」。";
 "Settings.general.appearance" = "外观";
 "Settings.general.dock" = "在程序坞显示%@";

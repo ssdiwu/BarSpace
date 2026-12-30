@@ -608,13 +608,26 @@ import BarSpaceCore
         let panel = controller.prepare(.detail(.battery), anchor: anchor)
         let root = try #require(panel.contentView as? NativeBatteryRoot)
         let glass = try #require(root.subviews.first { $0 is NSGlassEffectView })
-        model.change { $0.panelOpacity = 30 }
+        #expect(!root.subviews.contains { $0 is WindowFrost })
+        model.change { $0.panelOpacity = 0; $0.panelFrost = 100 }
+        try await Task.sleep(for: .milliseconds(110))
+        root.layoutSubtreeIfNeeded()
+        let frost = try #require(root.subviews.compactMap { $0 as? WindowFrost }.first)
+        #expect(frost.alphaValue == 1 && glass.alphaValue == 0 && root.battery.alphaValue == 1)
+        #expect(frost.frame == root.bounds && frost.maskImage?.size == root.bounds.size)
+        #expect(frost.blendingMode == .behindWindow && frost.hitTest(.zero) == nil)
+        #expect(root.subviews.first === frost && root.subviews.last === root.battery)
+        model.change { $0.islandFrost = 22; $0.islandOpacity = 30; $0.panelFrost = 75 }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(root.subviews.first === frost && frost.alphaValue == 0.75 && glass.alphaValue == 0)
+        model.change { $0.panelFrost = 0; $0.panelOpacity = 30 }
         let deadline = ContinuousClock.now + .seconds(2)
         while abs(glass.alphaValue - 0.30) >= 0.001, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(panel.contentView === root)
         #expect(abs(glass.alphaValue - 0.30) < 0.001)
+        #expect(frost.superview == nil)
         #expect(root.battery.alphaValue == 1)
         model.change { $0.panelOpacity = 70 }
         try await Task.sleep(for: .milliseconds(100))

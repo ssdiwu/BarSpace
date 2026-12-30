@@ -397,14 +397,28 @@ import Testing
                 ($0.accessibilityLabel?() == title || $0.accessibilityTitle?() == title)
             }
         }
-        for value in [100, 70, 30] {
+        @available(macOS 26, *)
+        func frost(_ root: NSView) -> WindowFrost? {
+            if let effect = root as? WindowFrost { return effect }
+            for child in root.subviews { if let effect = frost(child) { return effect } }
+            return nil
+        }
+        for value in [100, 70, 30, 0] {
             if state.phase == .resting { state.phase = .open }
-            model.change { $0.panelOpacity = value }
-            #expect(model.prefs.panelOpacity == value)
+            model.change { $0.islandOpacity = value; $0.islandFrost = 100 - value; $0.panelFrost = 17 }
+            #expect(model.prefs.islandOpacity == value && model.prefs.panelOpacity == 100)
             try await Task.sleep(for: .milliseconds(100))
             view.layoutSubtreeIfNeeded()
             let image = try #require(view.bitmapImageRepForCachingDisplay(in: bounds))
             view.cacheDisplay(in: bounds, to: image)
+            if #available(macOS 26, *) {
+                if value < 100 && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+                    let effect = try #require(frost(view))
+                    #expect(effect.outline == .island(reach: geometry.shoulderReach))
+                    #expect(abs(effect.alphaValue - CGFloat(100 - value) / 100) < 0.001)
+                    #expect(effect.maskImage?.size == effect.bounds.size && effect.hitTest(.zero) == nil)
+                } else { #expect(frost(view) == nil) }
+            }
             let detail = try #require(button(L10n.format("UI.island.details", PluginID.network.title), in: view))
             route = nil
             _ = detail.accessibilityPerformPress?()
@@ -413,6 +427,46 @@ import Testing
             _ = control.accessibilityPerformPress?()
             #expect(state.phase == (value == 100 ? .pinned : .resting))
             #expect(view.frame == bounds && !window.isVisible)
+        }
+    }
+
+    @available(macOS 26, *)
+    @Test func frostOnlyInExpandedIslandWithoutNotch() async throws {
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        model.change { $0.islandOpacity = 0; $0.islandFrost = 100 }
+        let state = IslandPresentation()
+        let geometry = IslandGeometry(screen: .init(x: 0, y: 0, width: 1440, height: 900),
+            topInset: 0, leading: nil, trailing: nil, showLeft: false, showRight: false,
+            showMetrics: true, menuBarBottom: 874)
+        #expect(!geometry.notched)
+        state.geometry = geometry
+        state.visible = true
+        let bounds = CGRect(origin: .zero, size: geometry.expandedFrame(shelf: IslandShelfLayout(model)).size)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let view = NSHostingView(rootView: IslandView(model: model, state: state))
+        view.sizingOptions = []
+        window.contentView = view
+        view.frame = bounds
+        func find(_ root: NSView) -> [WindowFrost] {
+            if let effect = root as? WindowFrost { return [effect] }
+            return root.subviews.flatMap { find($0) }
+        }
+        for phase in [IslandPhase.open, .pinned, .resting] {
+            state.phase = phase
+            try await Task.sleep(for: .milliseconds(130))
+            view.layoutSubtreeIfNeeded()
+            let effects = find(view)
+            #expect(!window.isVisible)
+            let expected = phase.isOpen && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+            #expect(effects.count == (expected ? 1 : 0))
+            if let layer = effects.first {
+                #expect(layer.outline == .island(reach: 0) && layer.alphaValue == 1)
+                #expect(layer.maskImage?.size == layer.bounds.size)
+            }
         }
     }
 

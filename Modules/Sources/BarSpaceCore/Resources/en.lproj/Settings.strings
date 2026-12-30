@@ -11,8 +11,14 @@
 "Settings.filter.all" = "All";
 "Settings.filter.label" = "Filter";
 "Settings.filter.setup" = "Needs Setup";
-"Settings.general.panelOpacity" = "Panel and Dynamic Island opacity";
-"Settings.general.nativeGlass" = "Affects only panel and expanded Dynamic Island backgrounds. 100% keeps the native glass effect.";
+"Settings.general.background" = "Backgrounds";
+"Settings.general.panel" = "Menu bar panel";
+"Settings.general.expandedIsland" = "Expanded Dynamic Island";
+"Settings.general.opacity" = "Opacity";
+"Settings.general.frost" = "Frost";
+"Settings.general.clearFrost" = "Clear & frosted";
+"Settings.general.restoreGlass" = "Reset";
+"Settings.general.frostNote" = "Clear & frosted sets opacity to 0% and frost to 100%. Text and icons stay sharp.";
 "Settings.general.reduced" = "Reduce Transparency is on in System Settings.";
 "Settings.general.appearance" = "Appearance";
 "Settings.general.dock" = "Show %@ in the Dock";

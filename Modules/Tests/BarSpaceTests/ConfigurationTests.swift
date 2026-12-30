@@ -29,22 +29,61 @@ struct ConfigurationTests {
     }
 
     @Test func nativePanelOpacityRoundTripsAndClampsOnRead() throws {
-        #expect(Preferences.panelOpacityRange == 30...100)
+        #expect(Preferences.panelOpacityRange == 0...100)
         #expect(Preferences().panelOpacity == 100)
-        for (raw, expected) in [(-1, 30), (29, 30), (30, 30), (31, 31), (69, 69),
+        for (raw, expected) in [(-1, 0), (0, 0), (1, 1), (29, 29), (30, 30), (31, 31), (69, 69),
                                 (70, 70), (78, 78), (80, 80), (100, 100), (101, 100)] {
             let data = Data(#"{"version":1,"preferences":{"panelOpacity":\#(raw)}}"#.utf8)
             let decoded = try PreferencesFile.decode(data)
-            #expect(decoded.panelOpacity == expected)
+            #expect(decoded.panelOpacity == expected && decoded.islandOpacity == expected)
+            #expect(decoded.panelFrost == decoded.islandFrost)
+            #expect(Preferences.panelOpacityRange.contains(decoded.panelFrost))
             #expect(try PreferencesFile.decode(PreferencesFile(decoded).data()) == decoded)
             var edited = Preferences()
             edited.panelOpacity = raw
+            edited.islandOpacity = raw
+            edited.panelFrost = decoded.panelFrost
+            edited.islandFrost = decoded.islandFrost
             edited.normalize()
             #expect(edited == decoded)
         }
         for bad in [#""80""#, "null", "true", "30.5", "[]", "{}"] {
             let malformed = Data(#"{"version":1,"preferences":{"panelOpacity":\#(bad)}}"#.utf8)
             #expect(throws: (any Error).self) { try PreferencesFile.decode(malformed) }
+        }
+    }
+
+    @Test func independentBackgroundControlsSurviveEditingAndRelaunch() throws {
+        let legacy = Data(#"{"version":1,"preferences":{"panelOpacity":30}}"#.utf8)
+        var p = try PreferencesFile.decode(legacy)
+        #expect(p.panelOpacity == 30 && p.islandOpacity == 30)
+        #expect(p.panelFrost == 100 && p.islandFrost == 100)
+        for (old, initial) in [(30, 100), (65, 50), (70, 42), (100, 0)] {
+            let data = Data(#"{"version":1,"preferences":{"panelOpacity":\#(old)}}"#.utf8)
+            let imported = try PreferencesFile.decode(data)
+            #expect(imported.panelFrost == initial && imported.islandFrost == initial)
+            #expect(imported.panelOpacity == old && imported.islandOpacity == old)
+        }
+        p.panelFrost = 0
+        p.islandFrost = 0
+        #expect(try PreferencesFile.decode(PreferencesFile(p).data()) == p)
+        p.panelOpacity = 0
+        p.panelFrost = 100
+        p.islandFrost = 65
+        let restored = try PreferencesFile.decode(PreferencesFile(p).data())
+        #expect(restored == p && restored.islandOpacity == 30)
+        p.islandOpacity = 0
+        p.panelOpacity = 91
+        p.islandFrost = -1
+        p.panelFrost = 123
+        p.normalize()
+        #expect(p.panelOpacity == 91 && p.islandOpacity == 0 && p.panelFrost == 100 && p.islandFrost == 0)
+        #expect(try PreferencesFile.decode(PreferencesFile(p).data()) == p)
+        for key in ["islandOpacity", "panelFrost", "islandFrost"] {
+            for bad in ["null", "0.5", #""60""#, "true", "[]", "{}"] {
+                let raw = Data(#"{"version":1,"preferences":{"\#(key)":\#(bad)}}"#.utf8)
+                #expect(throws: (any Error).self) { try PreferencesFile.decode(raw) }
+            }
         }
     }
 

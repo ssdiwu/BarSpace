@@ -165,11 +165,15 @@ struct IslandView: View {
                                                 style: .continuous)
             ZStack(alignment: .top) {
                 if #available(macOS 26.0, *), expanded, geometry.notched {
-                    NotchedIslandSurface(geometry: geometry, opacity: model.prefs.panelOpacity, solid: reduceTransparency,
+                    NotchedIslandSurface(geometry: geometry, opacity: model.prefs.islandOpacity,
+                                         frost: model.prefs.islandFrost, solid: reduceTransparency,
                                          fadeDepth: model.prefs.islandFadeDepth, contentOffset: contentOffset)
                 } else if #available(macOS 26.0, *), expanded, !reduceTransparency {
-                    shape.nativeGlass(opacity: model.prefs.panelOpacity)
-                        .overlay(shape.fill(.black.opacity(0.61)).allowsHitTesting(false))
+                    if model.prefs.islandFrost > 0 {
+                        FrostBackground(outline: .island(reach: 0), strength: model.prefs.islandFrost)
+                            .allowsHitTesting(false)
+                    }
+                    shape.islandGlass(opacity: model.prefs.islandOpacity)
                 } else {
                     shape.fill(.black)
                 }

@@ -125,6 +125,7 @@ struct CameraShade: View {
 struct NotchedIslandSurface: View {
     let geometry: IslandGeometry
     let opacity: Int
+    let frost: Int
     let solid: Bool
     let fadeDepth: Int
     let contentOffset: CGFloat
@@ -137,8 +138,12 @@ struct NotchedIslandSurface: View {
             if solid {
                 outline.fill(.black)
             } else {
-                IslandOutline.body.nativeGlass(opacity: opacity)
-                    .overlay(Color.black.opacity(0.61))
+                IslandOutline.body.islandGlass(opacity: opacity)
+                    .background {
+                        if frost > 0 {
+                            FrostBackground(outline: .island(reach: geometry.shoulderReach), strength: frost)
+                        }
+                    }
                     .overlay(alignment: .top) {
                         CameraShade(width: geometry.exclusion.width, height: geometry.headerHeight,
                                     depth: fadeDepth, contentOffset: contentOffset)

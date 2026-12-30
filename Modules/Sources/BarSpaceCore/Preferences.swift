@@ -12,9 +12,12 @@ public enum NetworkWidth: String, Codable, CaseIterable, Sendable {
 
 public struct Preferences: Codable, Equatable, Sendable {
     public var appearance = Appearance.system
-    /// Percentage of the native Regular glass material, never of the panel's contents.
-    public static let panelOpacityRange = 30...100
-    public var panelOpacity = Self.panelOpacityRange.upperBound
+    /// Percentages affect background materials only. Keep the legacy panel key.
+    public static let panelOpacityRange = 0...100
+    public var panelOpacity = 100
+    public var islandOpacity = 100
+    public var panelFrost = 0
+    public var islandFrost = 0
     /// How far the notch fade reaches into the cards, in logical points.
     /// Keep it top-level so older v1 readers preserve it on save.
     public static let islandFadeDepthRange = 3...6
@@ -51,6 +54,18 @@ public struct Preferences: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if c.contains(.appearance) { appearance = try c.decode(Appearance.self, forKey: .appearance) }
         if c.contains(.panelOpacity) { panelOpacity = try c.decode(Int.self, forKey: .panelOpacity) }
+        // Older versions stored one value for both windows. Copy it only on import.
+        islandOpacity = c.contains(.islandOpacity) ? try c.decode(Int.self, forKey: .islandOpacity) : panelOpacity
+        // On upgrade compensate for the lost background diffusion once.
+        // Explicit values, including zero, always win on subsequent loads.
+        if !c.contains(.islandOpacity) && !c.contains(.panelFrost) && !c.contains(.islandFrost) {
+            // Map the former 30...100 slider inversely to 100...0.
+            let oldOpacity = min(100, max(30, panelOpacity))
+            panelFrost = (100 - oldOpacity) * 100 / 70
+            islandFrost = panelFrost
+        }
+        if c.contains(.panelFrost) { panelFrost = try c.decode(Int.self, forKey: .panelFrost) }
+        if c.contains(.islandFrost) { islandFrost = try c.decode(Int.self, forKey: .islandFrost) }
         if c.contains(.islandFadeDepth) { islandFadeDepth = try c.decode(Int.self, forKey: .islandFadeDepth) }
         if c.contains(.dock) { dock = try c.decode(Bool.self, forKey: .dock) }
         if c.contains(.plugins) { plugins = try c.decode([PluginID: PluginPreferences].self, forKey: .plugins) }
@@ -229,7 +244,11 @@ public struct Preferences: Codable, Equatable, Sendable {
     }
 
     public mutating func normalize() {
-        panelOpacity = min(Self.panelOpacityRange.upperBound, max(Self.panelOpacityRange.lowerBound, panelOpacity))
+        func percent(_ n: Int) -> Int { min(Self.panelOpacityRange.upperBound, max(Self.panelOpacityRange.lowerBound, n)) }
+        panelOpacity = percent(panelOpacity)
+        islandOpacity = percent(islandOpacity)
+        panelFrost = percent(panelFrost)
+        islandFrost = percent(islandFrost)
         islandFadeDepth = min(Self.islandFadeDepthRange.upperBound, max(Self.islandFadeDepthRange.lowerBound, islandFadeDepth))
         gap = min(9, max(1, gap))
         markGap = min(6, max(0, markGap))

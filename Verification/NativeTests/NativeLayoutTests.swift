@@ -43,6 +43,176 @@ import BarSpaceTransfer
         #expect(bytes.count > 1_000)
     }
 
+    @available(macOS 26, *)
+    @Test func backgroundControlsAreIndependentAndPersist() async throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: folder) }
+        let store = PreferencesRepository(directory: folder)
+        let model = AppModel(sharing: SharingService(testing: true), verificationStorage: store)
+        try #require(model.testing)
+        defer { model.stop() }
+        let bounds = CGRect(x: 0, y: 0, width: 534, height: 360)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let view = NSHostingView(rootView: BackgroundSettings(model: model, reduceTransparency: false)
+            .environment(\.accessibilityEnabled, true))
+        view.sizingOptions = []
+        window.contentView = view
+        view.frame = bounds
+        func settle() async throws {
+            view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+        }
+        func control(_ name: String) throws -> AnyObject {
+            let nodes = (view.accessibilityChildren() ?? []).map { $0 as AnyObject }
+            let matches = nodes.filter { $0.accessibilityIdentifier?() == "BarSpace." + name }
+            try #require(matches.count == 1)
+            return matches[0]
+        }
+        try await settle()
+        for id in ["PanelOpacity", "PanelFrost", "IslandOpacity", "IslandFrost"] {
+            let slider = try control(id)
+            #expect(slider.accessibilityRole?() == .slider)
+            let title = slider.accessibilityLabel?() ?? ""
+            #expect(!title.isEmpty)
+        }
+        _ = try control("PanelClearFrost").accessibilityPerformPress?()
+        try await settle()
+        #expect(model.prefs.panelOpacity == 0 && model.prefs.panelFrost == 100)
+        #expect(model.prefs.islandOpacity == 100 && model.prefs.islandFrost == 0)
+        _ = try control("IslandClearFrost").accessibilityPerformPress?()
+        try await settle()
+        _ = try control("PanelRestoreGlass").accessibilityPerformPress?()
+        try await settle()
+        #expect(model.prefs.panelOpacity == 100 && model.prefs.panelFrost == 0)
+        #expect(model.prefs.islandOpacity == 0 && model.prefs.islandFrost == 100)
+        _ = try control("IslandOpacity").accessibilityPerformIncrement?()
+        _ = try control("PanelFrost").accessibilityPerformIncrement?()
+        try await settle()
+        #expect(model.prefs.islandOpacity > 0 && model.prefs.islandFrost == 100)
+        #expect(model.prefs.panelOpacity == 100 && model.prefs.panelFrost > 0)
+        model.flush()
+        #expect(try store.load() == model.prefs)
+        let saved = model.prefs
+        view.rootView = BackgroundSettings(model: model, reduceTransparency: true)
+            .environment(\.accessibilityEnabled, true)
+        try await settle()
+        for id in ["PanelOpacity", "PanelFrost", "IslandOpacity", "IslandFrost",
+                   "PanelClearFrost", "IslandRestoreGlass"] {
+            let enabled = try control(id).isAccessibilityEnabled?()
+            #expect(enabled == false)
+        }
+        #expect(model.prefs == saved && !window.isVisible)
+        let app = NSApplication.shared
+        let icon = app.applicationIconImage
+        defer { app.applicationIconImage = icon }
+        let sampleIcon: NSImage = try #require(NSImage(contentsOf: project.appendingPathComponent("App/Resources/BarSpace.icns")))
+        app.applicationIconImage = sampleIcon
+        model.change { p in
+            p.panelOpacity = 0
+            p.panelFrost = 100
+            p.islandOpacity = 30
+            p.islandFrost = 85
+        }
+        model.page = .general
+        for dark in [false, true] {
+            try await draw(SettingsRoot(model: model), as: dark ? "background-dark" : "background-light",
+                           size: CGSize(width: dark ? 768 : 914, height: dark ? 536 : 706), dark: dark)
+        }
+    }
+
+    @available(macOS 26, *)
+    @Test func panelFrostIsBehindTheContentAtZeroOpacity() async throws {
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        let size = PanelSize()
+        size.tip = 74
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 415)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        defer { window.contentView = nil; window.close() }
+        let panel = PanelView(model: model, size: size, route: .overview, resize: { _ in })
+        let view = NSHostingView(rootView: AnyView(panel))
+        view.sizingOptions = []
+        window.contentView = view
+        view.frame = bounds
+        func frost(_ root: NSView) -> WindowFrost? {
+            if let effect = root as? WindowFrost { return effect }
+            for child in root.subviews { if let effect = frost(child) { return effect } }
+            return nil
+        }
+        func settle() async throws {
+            view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(110))
+            view.layoutSubtreeIfNeeded()
+        }
+        let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        for (opacity, strength) in [(0, 100), (0, 50), (30, 100), (100, 1)] {
+            model.change { p in
+                p.panelOpacity = opacity
+                p.panelFrost = strength
+                p.islandOpacity = 3
+                p.islandFrost = 7
+            }
+            try await settle()
+            if reduced {
+                #expect(frost(view) == nil && model.prefs.panelFrost == strength)
+                continue
+            }
+            let effect = try #require(frost(view))
+            #expect(effect.blendingMode == .behindWindow && effect.state == .active)
+            #expect(abs(effect.alphaValue - CGFloat(strength) / 100) < 0.001)
+            #expect(effect.hitTest(.init(x: 80, y: 80)) == nil && !effect.isAccessibilityElement())
+            #expect(effect.maskImage?.size == bounds.size && effect.outline == .panel(tip: 74))
+            #expect(view.alphaValue == 1 && !window.isVisible)
+        }
+        size.tip = 311
+        try await settle()
+        let clipped = frost(view)?.outline
+        if reduced { #expect(clipped == nil) }
+        else { #expect(clipped == .panel(tip: 311)) }
+        model.change { $0.panelFrost = 0; $0.panelOpacity = 0 }
+        try await settle()
+        #expect(frost(view) == nil)
+        model.change { $0.panelFrost = 100 }
+        view.rootView = AnyView(Color.clear.modifier(PanelSurface(shape: .init(tip: 311),
+            opacity: 0, frost: 100, reduceTransparency: true)))
+        try await settle()
+        #expect(frost(view) == nil && model.prefs.panelFrost == 100)
+    }
+
+    @available(macOS 26, *)
+    @Test func frostMasksTrackTipsAndShoulders() throws {
+        let effect = WindowFrost(frame: CGRect(x: 0, y: 0, width: 400, height: 256))
+        func coverage(_ outline: WindowFrost.Outline) throws -> NSBitmapImageRep {
+            effect.configure(outline, strength: 100)
+            effect.layoutSubtreeIfNeeded()
+            let mask = try #require(effect.maskImage)
+            let data = try #require(mask.tiffRepresentation)
+            return try #require(NSBitmapImageRep(data: data))
+        }
+        let left = try coverage(.panel(tip: 70))
+        let scale = left.pixelsWide / 400
+        #expect(scale > 0)
+        func opaque(_ image: NSBitmapImageRep, _ x: Int, _ y: Int) -> Bool {
+            (image.colorAt(x: x * scale, y: y * scale)?.alphaComponent ?? 0) > 0.95
+        }
+        #expect(opaque(left, 70, 4) && !opaque(left, 280, 4))
+        let right = try coverage(.panel(tip: 280))
+        #expect(!opaque(right, 70, 4) && opaque(right, 280, 4))
+        let island = try coverage(.island(reach: 9))
+        #expect(opaque(island, 160, 75) && !opaque(island, 4, 70))
+        #expect(!opaque(island, 10, 254) && opaque(island, 200, 254))
+        let plain = try coverage(.island(reach: 0))
+        #expect(opaque(plain, 4, 70) && !opaque(plain, 1, 254))
+    }
+
     @Test func updateChannelAlignsWithTrailingEdge() async throws {
         let suite = "app.barspace.test.alignment." + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))

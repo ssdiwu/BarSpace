@@ -51,12 +51,13 @@ struct PanelSeparator: View {
     }
 }
 
-private struct PanelSurface: ViewModifier {
+struct PanelSurface: ViewModifier {
     let shape: PanelBackdrop
     let opacity: Int
+    let frost: Int
     @Environment(\.pixelLength) private var pixel
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let reduceTransparency: Bool
 
     func body(content: Content) -> some View {
         if reduceTransparency {
@@ -64,14 +65,14 @@ private struct PanelSurface: ViewModifier {
                 .clipShape(shape)
                 .overlay(shape.stroke(.primary.opacity(0.21), lineWidth: 0.8))
         } else if #available(macOS 26.0, *) {
-            // Keep a single system surface and the original menu anchor.
-            // Applying opacity to the content itself would also fade text and controls.
-            // Hiding this background from accessibility also hides the enclosing
-            // scroll area on macOS. Color.clear has no semantics of its own.
             content.clipShape(shape).background {
-                glass
-                    .opacity(Double(opacity) / 100)
-                    .allowsHitTesting(false)
+                if frost > 0 {
+                    FrostBackground(outline: .panel(tip: shape.tip), strength: frost)
+                        .allowsHitTesting(false)
+                }
+                if opacity > 0 {
+                    glass.opacity(Double(opacity) / 100).allowsHitTesting(false)
+                }
             }
         } else {
             content.background(.thickMaterial, in: shape)
@@ -99,6 +100,7 @@ private struct PanelSurface: ViewModifier {
 }
 
 struct PanelView: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let model: AppModel
     let size: PanelSize
     let route: PanelRoute
@@ -114,7 +116,8 @@ struct PanelView: View {
         }
         .scrollDisabled(route != .detail(.shelf) && size.height <= size.maximum)
         .padding(.top, 7)
-        .modifier(PanelSurface(shape: shape, opacity: model.prefs.panelOpacity))
+        .modifier(PanelSurface(shape: shape, opacity: model.prefs.panelOpacity,
+                               frost: model.prefs.panelFrost, reduceTransparency: reduceTransparency))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(route.title)
     }

@@ -6,6 +6,7 @@ import Observation
 /// The controller remains responsible for placement, dismissal and route changes.
 @available(macOS 26, *) @MainActor final class NativeBatteryRoot: NSView {
     private lazy var glass = NSGlassEffectView()
+    private var frost: WindowFrost?
     private let rim = CAShapeLayer()
     private let clip = CAShapeLayer()
     let battery: NativeBatteryView
@@ -28,6 +29,7 @@ import Observation
         glass.wantsLayer = true
         glass.layer?.mask = clip
         addSubview(glass)
+        updateFrost()
         rim.fillColor = nil
         rim.masksToBounds = true
         rim.actions = ["path": NSNull()]
@@ -53,6 +55,8 @@ import Observation
             }
             let opacity = CGFloat(model.prefs.panelOpacity) / 100
             if glass.alphaValue != opacity { glass.alphaValue = opacity }
+            if rim.opacity != Float(opacity) { rim.opacity = Float(opacity) }
+            if glass.superview === self { updateFrost() }
             return true
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
@@ -68,6 +72,21 @@ import Observation
                 }
             }
         }
+    }
+
+    private func updateFrost() {
+        let strength = model.prefs.panelFrost
+        guard strength > 0 else {
+            frost?.removeFromSuperview()
+            frost = nil
+            return
+        }
+        if frost == nil {
+            let view = WindowFrost(frame: bounds)
+            addSubview(view, positioned: .below, relativeTo: glass)
+            frost = view
+        }
+        frost?.configure(.panel(tip: tip), strength: strength)
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
@@ -105,6 +124,8 @@ import Observation
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
+        frost?.frame = bounds
+        frost?.configure(.panel(tip: tip), strength: model.prefs.panelFrost)
         glass.frame = bounds
         let shape = PanelBackdrop(tip: tip).path(in: bounds).cgPath
         clip.frame = glass.bounds
