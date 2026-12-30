@@ -385,16 +385,29 @@ public struct History: Equatable, Sendable {
 
     private static func append(_ sample: Sample, to series: inout [Sample]) {
         let now = sample.time
+        // One sample per second, including both ends. A sizing hint only.
+        let regular = Int(length) + 1
         if let last = series.last?.time, last >= now || now - last > 6 {
-            series.removeAll(keepingCapacity: true)
+            series.removeAll(keepingCapacity: series.capacity < 2 * regular)
         } else {
             // Times increase strictly between resets. Only a prefix can expire.
             let cutoff = now - length
             let expired = series.prefix { $0.time < cutoff }.count
             if expired > 0 {
-                // Detach shared storage at the current count before sliding the window.
-                series.reserveCapacity(series.count)
-                series.removeFirst(expired)
+                if series.capacity >= 2 * regular, series.count - expired < regular {
+                    // A burst can leave a large buffer unique long after its points expire.
+                    var recent: [Sample] = []
+                    recent.reserveCapacity(regular)
+                    recent.append(contentsOf: series.dropFirst(expired))
+                    series = recent
+                } else {
+                    // Detach shared storage at the current count before sliding the window.
+                    series.reserveCapacity(series.count)
+                    series.removeFirst(expired)
+                }
+            } else if series.count >= regular, series.count < regular + 8, series.count == series.capacity {
+                // A restart can add a few samples to a full window. Avoid doubling it.
+                series.reserveCapacity(regular + 8)
             }
         }
         series.append(sample)

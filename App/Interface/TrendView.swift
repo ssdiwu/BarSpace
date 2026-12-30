@@ -84,13 +84,26 @@ struct PowerAxis {
 }
 
 struct TrendView: View {
-    var history: History
+    let series: [History.Sample]
+    let companion: [History.Sample]
     let primary: Field
     let color: Color
-    var secondary: Field?
-    var secondColor = Color.download
-    var small = false
+    let secondary: Field?
+    let secondColor: Color
+    let small: Bool
     @State private var hoverAge: TimeInterval?
+
+    init(history: History, primary: Field, color: Color, secondary: Field? = nil,
+         secondColor: Color = .download, small: Bool = false) {
+        // Retain only the plotted series across refreshes.
+        series = history[primary]
+        companion = secondary.map { history[$0] } ?? []
+        self.primary = primary
+        self.color = color
+        self.secondary = secondary
+        self.secondColor = secondColor
+        self.small = small
+    }
 
     /// Match the displayed precision. Unknown or disconnected samples are gaps.
     nonisolated static func zeroSegment(from prior: History.Sample, to next: History.Sample) -> Bool {
@@ -103,8 +116,6 @@ struct TrendView: View {
     }
 
     var body: some View {
-        let series = history[primary]
-        let companion = secondary.map { history[$0] } ?? []
         let power = primary == .watts
         let axis = power && !small ? PowerAxis(series) : nil
         let hasSamples = power ? Self.hasPowerSamples(series) : History.hasLine(series) || History.hasLine(companion)

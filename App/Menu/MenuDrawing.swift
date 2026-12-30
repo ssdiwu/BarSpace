@@ -6,7 +6,7 @@ import BarSpaceCore
 struct BarDrawing {
     let prefs: Preferences
     private(set) var readings: Readings
-    private(set) var history: History
+    private(set) var history: MenuHistory
     private let columns: [ColumnArt]
     let awakeState: AwakeController.State
     let geometry: MenuGeometry
@@ -17,7 +17,6 @@ struct BarDrawing {
         self.prefs = prefs
         self.awakeState = awakeState
         self.readings = readings
-        self.history = history
         self.community = community
         var models = prefs.menuColumns
         if !community.isEmpty {
@@ -26,6 +25,7 @@ struct BarDrawing {
         }
         let entries = models.map { ColumnArt($0, prefs, readings, community) }
         columns = entries
+        self.history = MenuHistory(history, columns: entries)
         let fallback = models == [.fallback]
         geometry = MenuGeometry(columns: models, widths: entries.map(\.width),
                                 gap: CGFloat(prefs.gap), extra: fallback ? 0 : CGFloat(prefs.extraWidth),
@@ -53,7 +53,7 @@ struct BarDrawing {
             }
         }
         self.readings = readings
-        self.history = history
+        self.history.refresh(history)
         return changed
     }
 
@@ -127,6 +127,32 @@ struct BarDrawing {
         result.isTemplate = !preview
         result.accessibilityDescription = description
         return result
+    }
+}
+
+/// Keep only the sparkline inputs. Holding the whole history here would
+/// force a copy of every rolling series on the next sample.
+struct MenuHistory {
+    private(set) var table: [(field: Field, samples: [History.Sample])] = []
+
+    fileprivate init(_ history: History, columns: [ColumnArt]) {
+        for column in columns {
+            for row in column.rows where row.mark == .sparkline {
+                let field = row.sparkField
+                table.append((field, history[field]))
+            }
+        }
+    }
+
+    mutating func refresh(_ history: History) {
+        for i in table.indices {
+            let field = table[i].field
+            table[i].samples = history[field]
+        }
+    }
+
+    subscript(_ field: Field) -> [History.Sample] {
+        table.first { $0.field == field }?.samples ?? []
     }
 }
 
@@ -281,7 +307,7 @@ private struct StripRow {
         width = markWidth + (markWidth > 0 && !fields.isEmpty ? gap : 0) + fieldSpace
     }
 
-    private var sparkField: Field {
+    var sparkField: Field {
         id == .cpu ? .cpuLoad : id == .disk ? .diskRead : .memoryLoad
     }
 
@@ -351,7 +377,7 @@ private struct StripRow {
         }
     }
 
-    func changed(from old: Readings, _ past: History, to new: Readings, _ recent: History,
+    func changed(from old: Readings, _ past: MenuHistory, to new: Readings, _ recent: History,
                  checkText: Bool) -> Bool {
         if checkText && textChanged(from: old, to: new) { return true }
         switch mark {
@@ -372,7 +398,7 @@ private struct StripRow {
         }
     }
 
-    func paint(in frame: CGRect, ink: NSColor, readings: Readings, history: History, awakeState: AwakeController.State) {
+    func paint(in frame: CGRect, ink: NSColor, readings: Readings, history: MenuHistory, awakeState: AwakeController.State) {
         let markFrame = CGRect(x: frame.minX, y: frame.minY, width: markWidth, height: frame.height)
         if markWidth > 0 {
             let symbol = id == .awake ? awakeState.symbol : (id?.symbol ?? "rectangle.grid.1x2")
@@ -470,8 +496,8 @@ private struct StripRow {
         }
     }
 
-    private func sparkSamples(_ history: History) -> ArraySlice<History.Sample> {
-        let entries = history[sparkField].suffix(22)
+    private func sparkSamples(_ samples: [History.Sample]) -> ArraySlice<History.Sample> {
+        let entries = samples.suffix(22)
         guard let latest = entries.last, let prior = entries.dropLast().last, latest.connects(to: prior) else {
             return []
         }
@@ -480,8 +506,8 @@ private struct StripRow {
 
     // Slots are spaced by index. Time only changes the image when it changes
     // a connection. Still compare every displayed value, including gaps.
-    private func sparkChanged(from past: History, to recent: History) -> Bool {
-        let a = sparkSamples(past), b = sparkSamples(recent)
+    private func sparkChanged(from past: MenuHistory, to recent: History) -> Bool {
+        let a = sparkSamples(past[sparkField]), b = sparkSamples(recent[sparkField])
         guard a.count == b.count else { return true }
         for (i, j) in zip(a.indices, b.indices) {
             if a[i].value != b[j].value { return true }
@@ -490,9 +516,9 @@ private struct StripRow {
         return false
     }
 
-    private func spark(in rect: CGRect, ink: NSColor, history: History) {
+    private func spark(in rect: CGRect, ink: NSColor, history: MenuHistory) {
         let field = sparkField
-        let entries = sparkSamples(history)
+        let entries = sparkSamples(history[sparkField])
         let area = rect.insetBy(dx: 0.5, dy: combined ? 1.25 : 3.5)
         guard !entries.isEmpty else {
             Self.text("—", frame: rect, size: 9, ink: ink)

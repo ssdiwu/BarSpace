@@ -96,6 +96,33 @@ struct HistoryTests {
         }
     }
 
+    @Test func returningFromABurstPreservesTheFullWindowAndOldSnapshots() {
+        var history = History()
+        var input = Readings()
+        var expected = [History.Sample]()
+        func append(_ time: Double, _ watts: Double?) {
+            input[.watts] = watts
+            input[.cpuLoad] = time
+            history.add(input, at: time, enabled: [.battery, .cpu])
+            expected.append(.init(time, watts))
+            expected.removeAll { $0.time < time - History.length }
+        }
+
+        for i in 0...240 { append(Double(i) / 4, i.isMultiple(of: 7) ? nil : -Double(i)) }
+        #expect(history[.watts] == expected && expected.count == 241)
+        let cpu = history[.cpuLoad]
+        for i in 61...122 {
+            append(Double(i), i.isMultiple(of: 3) ? nil : 0)
+            #expect(history[.watts] == expected)
+        }
+        #expect(history[.watts].count == 61)
+        // A restart can put more than 61 points back inside the window.
+        append(122.25, nil)
+        append(122.50, -0.05)
+        #expect(history[.watts] == expected && expected.count == 62)
+        #expect(cpu == (0...240).map { History.Sample(Double($0) / 4, Double($0) / 4) })
+    }
+
     @Test func aRetainedSeriesOutlivesRollingAndDiscard() {
         var history = History()
         var readings = Readings()

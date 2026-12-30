@@ -203,6 +203,58 @@ import BarSpaceCore
         #expect(navigation.query == "probe")
     }
 
+    @Test func menuRetainsHistoryOnlyForVisibleSparklines() {
+        var prefs = Preferences()
+        prefs.pairs = [Pair(.cpu, .memory)]
+        prefs.singles[.cpu]?.mark = .sparkline
+        var data = Readings()
+        data[.cpuLoad] = 0
+        var history = History()
+        history.add(data, at: 1, enabled: prefs.activeMetrics)
+        // The single style is dormant while the two standard rows are paired.
+        var art = BarDrawing(prefs, data, history)
+        #expect(art.history.table.isEmpty)
+        history.add(data, at: 2, enabled: prefs.activeMetrics)
+        art.refresh(data, history)
+        #expect(art.history.table.isEmpty)
+
+        prefs.lines[.cpu]?.mark = .sparkline
+        art = BarDrawing(prefs, data, history)
+        #expect(art.history[.cpuLoad] == history[.cpuLoad])
+        #expect(art.history.table.count == 1 && art.history[.memoryLoad].isEmpty)
+        let prior = art
+        data[.cpuLoad] = nil
+        history.add(data, at: 3, enabled: prefs.activeMetrics)
+        art.refresh(data, history)
+        #expect(art.history[.cpuLoad] == history[.cpuLoad])
+        #expect(prior.history[.cpuLoad] == [.init(1, 0), .init(2, 0)])
+        prefs.show(.cpu, at: .menu, false)
+        art = BarDrawing(prefs, data, history)
+        #expect(art.history.table.isEmpty)
+        #expect(history[.cpuLoad] == [.init(1, 0), .init(2, 0), .init(3, nil)])
+    }
+
+    @Test func trendRetainsTheSelectedSeriesAcrossUpdates() {
+        let enabled = Set(PluginID.metrics)
+        var history = History()
+        var data = Readings()
+        data[.upload] = 0
+        data[.download] = 128
+        data[.watts] = -0.05
+        history.add(data, at: 1, enabled: enabled)
+        data[.download] = nil
+        history.add(data, at: 2, enabled: enabled)
+        let pair = TrendView(history: history, primary: .upload, color: .upload, secondary: .download, small: true)
+        let power = TrendView(history: history, primary: .watts, color: .green)
+        history.discard(.network)
+        history.add(Readings(), at: 70, enabled: enabled)
+        #expect(pair.series == [.init(1, 0), .init(2, 0)])
+        #expect(pair.companion == [.init(1, 128), .init(2, nil)])
+        #expect(power.series == [.init(1, -0.05), .init(2, -0.05)])
+        #expect(power.companion.isEmpty)
+        #expect(history[.watts] == [.init(70, nil)])
+    }
+
     @Test func sparkRefreshFollowsValuesAndConnections() throws {
         var prefs = Preferences()
         prefs.pairs = []
