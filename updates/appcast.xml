@@ -5,86 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
-            <title>0.1.6 (8) Daily</title>
-            <pubDate>Thu, 31 Dec 2026 16:12:50 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>30</sparkle:version>
-            <sparkle:shortVersionString>0.1.6 (8) Daily</sparkle:shortVersionString>
+            <title>0.1.7 (1)</title>
+            <pubDate>Fri, 01 Jan 2027 01:04:50 +0800</pubDate>
+            <sparkle:version>31</sparkle:version>
+            <sparkle:shortVersionString>0.1.7 (1)</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.6 (8) 每日版&lt;br&gt;菜单栏和灵动岛的「上下合排」会均分选择框宽度，较长的名称按需要加宽。「单项样式」中的选择框也已对齐。&lt;br&gt;「显示与排序」里的字体、字重、内容对齐和网速宽度共用左右边界。滑块、数值和还原箭头分别对齐。&lt;br&gt;点击间距旁的箭头可单独还原该项。点击菜单栏总宽度旁的箭头可收至最紧凑。&lt;br&gt;选择「安装并重启应用」可接续兼容版本的暂存和防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (8) Daily&lt;br&gt;Stacked selectors share space evenly on the menu bar and Dynamic Island settings pages. Long labels get extra space when needed. Item Style selectors now have a consistent width.&lt;br&gt;In Display &amp;amp; Order, the segmented controls line up. Sliders, values and reset arrows share columns.&lt;br&gt;Reset one spacing value at a time. Use the arrow beside total width to fit the menu bar to its contents.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake on compatible builds. Quitting clears temporary items.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.30/BarSpace-0.1.6-daily.30.dmg" length="11795505" type="application/octet-stream" sparkle:edSignature="9IfeaqX6w732I9F6Jipz0EIvTPmwvywzWAJ/oNxv6SyBlJ6SjLtb8SxN99c9aAycuqKpRD4zzQB8M+lE8yOgDg=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.6 (7) Daily</title>
-            <pubDate>Thu, 31 Dec 2026 14:29:28 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>29</sparkle:version>
-            <sparkle:shortVersionString>0.1.6 (7) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.6 (7) 每日版&lt;br&gt;菜单栏和灵动岛分别增加「字体与显示」。可调字体、字号、字重、等宽数字、图标大小、行间距和对齐。灵动岛还可调两侧宽度、图文间距和内边距。&lt;br&gt;下拉选择框内的文字统一居中。合排中即使只有一侧需要单位，两侧同名列也保持对齐。&lt;br&gt;从菜单栏或灵动岛打开详情时，收起的读数继续显示。点击另一行切换详情，再点同一行关闭。&lt;br&gt;CPU 详情保留四个温度来源。电池温度请在电池详情查看。&lt;br&gt;选择「安装并重启应用」可接续兼容版本的暂存和防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (7) Daily&lt;br&gt;Set fonts, sizes and alignment independently in Menu Bar and Dynamic Island. Choose equal or separate side widths, label spacing and padding.&lt;br&gt;Pop-up buttons center their selections. Stacked rows share the same column positions.&lt;br&gt;Keep island readings visible while viewing details. Click another row to switch or click the same row to dismiss.&lt;br&gt;Battery temperature stays in Battery. CPU retains four sources.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake on compatible builds. Quitting clears temporary items.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.29/BarSpace-0.1.6-daily.29.dmg" length="11815136" type="application/octet-stream" sparkle:edSignature="7Elv6YunwMArazeoaplLRCyVdV7WArgRDPM444RjjlbZy0tMRpGxffb+mcGSTVMIzsb9ES7zVj35geFwrp7HAg=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.6 (6) Daily</title>
-            <pubDate>Thu, 31 Dec 2026 12:37:59 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>28</sparkle:version>
-            <sparkle:shortVersionString>0.1.6 (6) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.6 (6) 每日版&lt;br&gt;灵动岛设置与菜单栏共用「显示与排序」「上下合排」「单项样式」。可以逐行勾选、调整顺序、互换左右，并在 1× 或 2× 预览里查看效果。&lt;br&gt;靠近收起的灵动岛时两侧读数保持显示。单击一行查看详情。要让出下方菜单，请开启「避让菜单栏」。&lt;br&gt;CPU 详情可选 CPU 测点均温、当前最高测点、近 30 秒 CPU 均温、AirPort 附近或电池温度。可切换最近 60 秒的使用率和温度图，另有系统热状态。&lt;br&gt;选择「安装并重启应用」可接续兼容版本的暂存和防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (6) Daily&lt;br&gt;Dynamic Island now has the same three editors as Menu Bar. Hide or reorder rows, swap sides and preview at 1× or 2×.&lt;br&gt;Click a reading to see details. Enable Yield to Menu Bar to reach the menu underneath.&lt;br&gt;The CPU panel offers five temperature sources, a 60-second usage or temperature graph and a separate system thermal state.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake on compatible builds. Quitting clears temporary items.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.28/BarSpace-0.1.6-daily.28.dmg" length="11637330" type="application/octet-stream" sparkle:edSignature="V510narQ81CXA4ujLZLDq0RKSmwBpN5oeWqT90LZ+faSSxpeFhuviqUHiTQqsl+TcXS2HigJnZCTCjNtpZwOBQ=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.6 (5) Daily</title>
-            <pubDate>Thu, 31 Dec 2026 11:21:04 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>27</sparkle:version>
-            <sparkle:shortVersionString>0.1.6 (5) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.6 (5) 每日版&lt;br&gt;新增 RexYoung000 贡献的「快速截图」。进入「设置 → 插件 → 全部」，启用后设置快捷键。支持窗口或区域截图、标注、复制、另存 PNG 和加入存放栏。首次截图时才请求屏幕录制权限。&lt;br&gt;灵动岛左右读数可跟随菜单栏标识或单独选择。想只看电池圆环，在「灵动岛 → 收起时」选择「电池 → 双环 → 仅图标」。&lt;br&gt;选择「安装并重启应用」可接续兼容版本的暂存和防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (5) Daily&lt;br&gt;Enable Quick Capture by RexYoung000 under Settings → Plugins → All and choose a shortcut. Annotate, copy, save a PNG or add it to the Shelf. Screen Recording permission is requested on first capture.&lt;br&gt;Choose a menu bar symbol or a separate one for each island reading, including the battery dial. Select Icon Only to hide the reading.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake on compatible builds. Quitting clears temporary items.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.27/BarSpace-0.1.6-daily.27.dmg" length="11170519" type="application/octet-stream" sparkle:edSignature="IhP0WBSWq/LIcqZ7Grcv7cYW9HHjOh1Mhy0HJZQ+FMPVxYla8DEy5pzDeEPxHBK41Eehd19P8sjbauSf9JQXAw=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.6 (4) Daily</title>
-            <pubDate>Thu, 31 Dec 2026 10:10:02 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>26</sparkle:version>
-            <sparkle:shortVersionString>0.1.6 (4) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.6 (4) 每日版&lt;br&gt;灵动岛收起显示读数时，刘海屏左右上沿恢复外弯倒角。每侧可留空、显示一项或上下两项。已有第三项仅为回退保留，主动减少该侧数量时才会清除。设置预览同步更新。&lt;br&gt;应用内选择「安装并重启应用」可接续兼容版本的暂存和防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (4) Daily&lt;br&gt;The top corners of the collapsed island curve into the screen edge on notched displays. Choose up to two readings per side. Extra readings saved by the previous build stay available for rollback until you remove a reading on that side.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake on compatible builds. Quitting clears temporary items.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.26/BarSpace-0.1.6-daily.26.dmg" length="10624548" type="application/octet-stream" sparkle:edSignature="qKzHTsLkwwf4QUdwHZFCOks/eSvzncOBx0Echs9BhHqMPQBgZQQBWY5geG4gSNQS1c8p5o0sJH6n6btg+PaDDw=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.6 (3) Daily</title>
-            <pubDate>Thu, 31 Dec 2026 03:19:56 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>25</sparkle:version>
-            <sparkle:shortVersionString>0.1.6 (3) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.6 (3) 每日版&lt;br&gt;收起的灵动岛可在左右各放 1 至 3 个读数，也可留空。打开「设置 → 灵动岛 → 收起时」，选好一项后点加号。两项上下排，第三项放在外侧。&lt;br&gt;程序坞显示开关仍会保存。开启时，打开设置才显示应用图标，最小化保留，关窗后隐藏。关闭开关时始终隐藏。设置右上角不再出现「回到电池」等按钮，查看弹窗请再点对应菜单栏读数。&lt;br&gt;从 0.1.6 或 0.1.5 升级，请在应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (3) Daily&lt;br&gt;Choose up to three readings on either side in Settings → Dynamic Island → When Collapsed. The optional Dock icon now follows the Settings window. Close Settings and click a menu bar reading to reopen its popover.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake when updating from 0.1.6 or 0.1.5. Replacing the app manually clears temporary items.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.25/BarSpace-0.1.6-daily.25.dmg" length="10636682" type="application/octet-stream" sparkle:edSignature="Lk1xqty05pUCHK7vj8JOgLpmddvQjCtEaEinRcgDsscXLzkRq7rfSBMONvwQf1QbzpPq+kjj3bDZwa8lMhRJDA=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.6 (2) Daily</title>
-            <pubDate>Thu, 31 Dec 2026 02:41:48 +0800</pubDate>
-            <sparkle:channel>daily</sparkle:channel>
-            <sparkle:version>24</sparkle:version>
-            <sparkle:shortVersionString>0.1.6 (2) Daily</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.6 (2) 每日版&lt;br&gt;macOS 26 及以上可在「设置 → 通用 → 背景」分别调整「菜单栏弹窗」和「展开的灵动岛」。点「通透磨砂」，不透明度降到 0%，磨砂度调至 100%。背景颜色仍可透出，后面的文字变模糊。两组都可以单独还原。&lt;br&gt;从 0.1.6 稳定版或 0.1.5 升级，请在应用内选择「安装并重启应用」接续暂存与防休眠。手动替换会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (2) Daily&lt;br&gt;On macOS 26 or later, open Settings → General → Backgrounds. Choose Clear &amp;amp; frosted for the menu bar panel or the expanded Dynamic Island to set opacity to 0% and frost to 100%. Each has its own reset.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake when updating from 0.1.6 Stable or 0.1.5. Replacing the app manually clears temporary items.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.24/BarSpace-0.1.6-daily.24.dmg" length="10568539" type="application/octet-stream" sparkle:edSignature="XewqOlG5NutqxuE9SLy77ByUyn0YfbaBidRrZa7JkN0hXFoUbc/ohjRbU9jSSkWbFooNzRilvbFkU7gUxplICw=="></enclosure>
-        </item>
-    <item>
-            <title>0.1.6 (1)</title>
-            <pubDate>Thu, 31 Dec 2026 01:52:35 +0800</pubDate>
-            <sparkle:version>23</sparkle:version>
-            <sparkle:shortVersionString>0.1.6 (1)</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description>&lt;p&gt;栏间 0.1.6 稳定版&lt;br&gt;修复灵动岛列表滚动穿透和回滚卡住。满电后持续接电，回落到 99% 仍保持闪电。macOS 26 及以上可将面板和灵动岛的背景不透明度调到 30%。&lt;br&gt;改进剪贴板条目恢复、插件兼容性和部分时区的用量统计，减少菜单栏与图表刷新时的重复计算。&lt;br&gt;从 0.1.5 或 0.1.4 每日版 (3) 至 (8) 升级，请选「安装并重启应用」接续暂存与防休眠。普通退出或手动替换会清空暂存。更早版本请先取回重要内容、清空存放栏并停止防休眠。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 Stable&lt;br&gt;Fixes scrolling in the island, keeps the bolt at 99% after a full charge while plugged in, and allows 30% background opacity on macOS 26 or later. Improves clipboard recovery, plugin compatibility, local usage totals and chart refreshes.&lt;br&gt;From 0.1.5 or 0.1.4 Daily (3) through (8), choose Install and Relaunch to keep temporary items and Keep Awake. Quitting or manually replacing the app clears temporary items. On earlier builds, save your items elsewhere, clear the shelf and stop Keep Awake first.&lt;/p&gt;</description>
-            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6/BarSpace-0.1.6.dmg" length="10530436" type="application/octet-stream" sparkle:edSignature="a3N0BkBCVLKoPIul6jdEx0mIFDPEuZEwEErwJyMDdLsXRZk/3x860zI+LAtj8xV7f11xE/SVcb9kdJWvOAMlCg=="></enclosure>
+            <description>&lt;p&gt;栏间 0.1.7 稳定版&lt;br&gt;新增 RexYoung000 贡献的「快速截图」。在「设置 → 插件 → 原生贡献插件」中启用并设置快捷键，即可截图、标注、复制或暂存。默认关闭。短时间连续截图偶尔会超时。&lt;br&gt;灵动岛每侧最多显示两行，点击读数查看详情。菜单栏与灵动岛可分别设置字体和宽度。macOS 26 起可分别调整背景不透明度与磨砂度。&lt;br&gt;CPU 详情可切换温度来源和趋势。程序坞图标可随设置窗口显示。&lt;br&gt;本版沿用每日版 30 的产品代码，保留原更新通道。兼容版本请选择「安装并重启应用」接续暂存和防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.7 Stable&lt;br&gt;Quick Capture by RexYoung000 adds annotation, copying and optional Shelf storage. Enable it in Settings → Plugins → Native contributions and set a shortcut. It starts off. Rapid captures may time out.&lt;br&gt;Show up to two clickable readings per side. Set the type and width separately for the island and menu bar, and adjust both backgrounds on macOS 26 and later.&lt;br&gt;Choose a CPU temperature source and view its trend. The Dock icon can follow the Settings window.&lt;br&gt;This build shares Daily 30’s product code and keeps your update channel. Choose Install and Relaunch on compatible builds to retain temporary items and Keep Awake. Quitting clears temporary items.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.7/BarSpace-0.1.7.dmg" length="11795584" type="application/octet-stream" sparkle:edSignature="2bIl2MBiHXgeHbN4DEXcKG/Gr+8WSsmuxRKYaimIopq5UR2xTf3ameo//NlKS2i6R1+lWXy9/cbfg+QSHm6bBA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Gjav3EZs/Qrxcf+FxGVh25GMSPPE15mYT/FR7gvR6cfGIndv9BkEIwLwWHaMGpfV7NgcQWhNk9RvhM7xRE+lBw==
-length: 15240
+edSignature: C43LwjpGcjiWQCw1+jP9+bGTpzV3we8rdRLEkUHr4ukm4FwJN607m+ml/StrQiBKVmg9j0Y7d1OZZilJlLw3Aw==
+length: 2658
 -->
