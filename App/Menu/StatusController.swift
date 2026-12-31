@@ -1,10 +1,35 @@
 import AppKit
 import BarSpaceCore
 
+extension MenuGeometry {
+    /// Use the same image-only cell rect that AppKit draws, including pixel rounding.
+    /// During a resize the button can still hold the previous image.
+    @MainActor func artwork(in button: NSStatusBarButton) -> CGRect {
+        if let rect = button.cell?.imageRect(forBounds: button.bounds), rect.size == size { return rect }
+        return CGRect(x: button.bounds.midX - size.width / 2, y: button.bounds.midY - size.height / 2,
+                      width: size.width, height: size.height)
+    }
+
+    func anchor(_ cell: Cell?, in area: CGRect) -> CGRect {
+        guard let cell else { return area }
+        return cell.frame.offsetBy(dx: area.minX, dy: area.minY)
+    }
+}
+
 struct MenuAnchor {
     let screen: NSScreen
     let column: CGRect
     var pointsToItem = true
+    var previewSlot: IslandSlot?
+    var currentPreview: PreviewReference?
+    var otherPreview: PreviewReference?
+
+    @MainActor func containsPreview(_ point: CGPoint) -> Bool {
+        // A horizontally scrolled preview keeps the full column for its arrow.
+        // Only the visible part should keep a detail panel open on mouse-down.
+        let current = column.contains(point) && (currentPreview?.contains(point) ?? true)
+        return current || otherPreview?.contains(point) == true
+    }
 
     /// macOS can place the hidden status button at a nominal, unusable location.
     /// With no visible trigger, center the panel below the active screen's menu
@@ -61,9 +86,7 @@ struct MenuAnchor {
     var width: CGFloat { art.geometry.size.width }
     var screenRect: CGRect? {
         guard let button = item.button, let window = button.window else { return nil }
-        let screen = window.convertToScreen(button.convert(button.bounds, to: nil))
-        return CGRect(x: screen.midX - width / 2, y: screen.midY - art.geometry.size.height / 2,
-                      width: width, height: art.geometry.size.height)
+        return window.convertToScreen(button.convert(art.geometry.artwork(in: button), to: nil))
     }
 
     func close() {
@@ -168,9 +191,7 @@ struct MenuAnchor {
 
     func anchor(for id: PluginID?, using screen: NSScreen? = nil) -> MenuAnchor? {
         guard let origin = screenRect, let chosen = screen ?? item.button?.window?.screen ?? NSScreen.main else { return nil }
-        let rect = art.geometry.cell(for: id)?.frame
-        let desired = CGRect(x: origin.minX + (rect?.minX ?? 0), y: origin.minY,
-                             width: rect?.width ?? origin.width, height: origin.height)
+        let desired = art.geometry.anchor(art.geometry.cell(for: id), in: origin)
         return MenuAnchor(screen: chosen, column: desired)
     }
 
@@ -186,6 +207,7 @@ struct MenuAnchor {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? sender.window?.screen,
               let area = screenRect else { model.go(.menu); return }
         let mouseEvent = event?.type == .leftMouseDown || event?.type == .leftMouseUp
+        // Pointer tolerance only. It adds no width to the status item or its panel anchor.
         guard mouseEvent, area.insetBy(dx: -7, dy: -7).contains(pointer) else {
             showMenu(sender)
             return
@@ -195,7 +217,7 @@ struct MenuAnchor {
         guard let cell = art.geometry.hit(CGPoint(x: x, y: y)) else { return }
         if case .community(let id) = cell.column { model.openCommunity(id); return }
         let target = cell.plugin(at: y)
-        let anchor = CGRect(x: area.minX + cell.frame.minX, y: area.minY, width: cell.frame.width, height: area.height)
+        let anchor = art.geometry.anchor(cell, in: area)
         onClick?(target.map(PanelRoute.detail) ?? .overview, MenuAnchor(screen: screen, column: anchor))
     }
 

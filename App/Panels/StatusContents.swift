@@ -183,7 +183,7 @@ struct StatusDetails: View {
                     (L10n.text("UI.cpu.system"), .cpuSystem),
                     (L10n.text("UI.cpu.idle"), .cpuIdle)
                 ])
-                Hint(model.prefs.cpuTemperatureSource.explanation(r, batteryEnabled: model.prefs.isEnabled(.battery)),
+                Hint(model.prefs.cpuTemperatureSource.explanation(r),
                      icon: "info.circle")
             case .memory:
                 headline(L10n.text("UI.memory.usage"), .memoryLoad, extra: r.string(.memoryPressure), note: Field.memoryPressure.title)

@@ -1,11 +1,9 @@
 import Foundation
 
 public enum TemperatureSource: String, Codable, Sendable, CaseIterable, Identifiable {
-    case cpuMean, cpuPeak, cpuMean30, airport, battery
+    case cpuMean, cpuPeak, cpuMean30, airport
 
     public var id: Self { self }
-
-    fileprivate var plugin: PluginID { self == .battery ? .battery : .cpu }
 }
 
 public enum ThermalPressure: String, Sendable {
@@ -19,7 +17,6 @@ extension Readings {
         case .cpuPeak: cpuPeakTemperature
         case .cpuMean30: cpuMean30Temperature
         case .airport: airportTemperature
-        case .battery: self[.batteryTemperature]
         }
         return value.flatMap { $0.isFinite ? $0 : nil }
     }
@@ -27,9 +24,8 @@ extension Readings {
 
 extension History.Sample {
     /// Compare adjacent samples of the same source, including failed attempts.
-    public func temperatureConnects(to previous: History.Sample, source: TemperatureSource) -> Bool {
+    public func temperatureConnects(to previous: History.Sample, source _: TemperatureSource) -> Bool {
         guard value?.isFinite == true, previous.value?.isFinite == true else { return false }
-        if source == .battery { return connects(to: previous) }
         // A three-second poll can slip by a display tick. Two full polls are a gap.
         return time > previous.time && time - previous.time < 6
     }
@@ -43,25 +39,18 @@ struct TemperatureHistory: Equatable, Sendable {
     subscript(_ source: TemperatureSource) -> [History.Sample] { series[source] ?? [] }
 
     mutating func discard(_ plugin: PluginID) {
-        guard !series.isEmpty else { return }
-        for source in TemperatureSource.allCases where source.plugin == plugin {
-            series[source] = nil
-        }
-        if series.isEmpty { publishedAt = nil }
+        if plugin == .cpu { self = Self() }
     }
 
     mutating func add(_ readings: Readings, at now: TimeInterval, enabled: Set<PluginID>) {
-        if let publishedAt, now < publishedAt { self = Self() }
-        if series.isEmpty && readings.cpuTemperatureSampledAt == nil && readings.batteryTemperatureSampledAt == nil {
+        let cutoff = now - History.length
+        guard enabled.contains(.cpu), let stamp = readings.cpuTemperatureSampledAt,
+              (cutoff...now).contains(stamp) else {
+            if !series.isEmpty { self = Self() }
             return
         }
-        let cutoff = now - History.length
+        if let publishedAt, now < publishedAt { self = Self() }
         for source in TemperatureSource.allCases {
-            let stamp = source == .battery ? readings.batteryTemperatureSampledAt : readings.cpuTemperatureSampledAt
-            guard enabled.contains(source.plugin), let stamp, (cutoff...now).contains(stamp) else {
-                if series[source] != nil { series[source] = nil }
-                continue
-            }
             if let last = series[source]?.last, stamp < last.time {
                 series[source] = nil
             } else if let first = series[source]?.first, first.time < cutoff {
@@ -74,6 +63,6 @@ struct TemperatureHistory: Equatable, Sendable {
             let missed = source == .cpuMean30 && readings.temperature(.cpuMean) == nil
             series[source, default: []].append(.init(stamp, missed ? nil : readings.temperature(source)))
         }
-        publishedAt = series.isEmpty ? nil : now
+        publishedAt = now
     }
 }

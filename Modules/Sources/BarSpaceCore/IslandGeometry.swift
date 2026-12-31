@@ -11,9 +11,9 @@ public struct IslandGeometry: Sendable, Equatable {
     public let exclusion: CGRect
     public let notched: Bool
     public let headerHeight: CGFloat
-    public let left: CGFloat
-    public let right: CGFloat
-    public let compact: CGRect
+    public private(set) var left: CGFloat
+    public private(set) var right: CGFloat
+    public private(set) var compact: CGRect
     public let trigger: CGRect
     public let expanded: CGRect
     public let message: CGRect
@@ -49,8 +49,7 @@ public struct IslandGeometry: Sendable, Equatable {
         let menuEdge = menuBarBottom ?? (screen.maxY - max(24, topInset))
         let top = hasCamera ? screen.maxY : min(menuEdge, screen.maxY)
         exclusion = CGRect(x: middle - safeWidth / 2, y: top - head, width: safeWidth, height: head)
-        // Size for the selection, never the live sample. A short display still
-        // reserves the full camera interval and the original centre hit target.
+        // Preserve the original count-only layout for callers without measured content.
         func wing(_ count: Int, room: CGFloat) -> CGFloat {
             let desired: CGFloat = switch count {
             case ...0: hasCamera ? 1 : 0
@@ -78,5 +77,24 @@ public struct IslandGeometry: Sendable, Equatable {
         message = CGRect(x: (middle - messageWidth / 2).rounded(), y: top - messageHeight,
                          width: messageWidth, height: messageHeight)
         anchor = CGRect(x: middle - 12, y: compact.minY, width: 24, height: head)
+    }
+
+    /// Apply measured widths without changing the camera, trigger, or expanded frames.
+    /// A zero width denotes an empty side, even on a notched display.
+    public func fittingWings(left: CGFloat, right: CGFloat, equalWidth: Bool) -> Self {
+        let leftRoom = max(0, trigger.minX - screen.minX)
+        let rightRoom = max(0, screen.maxX - trigger.maxX)
+        var result = self
+        if equalWidth && left > 0 && right > 0 {
+            let common = min(max(left, right), leftRoom, rightRoom)
+            result.left = common
+            result.right = common
+        } else {
+            result.left = min(max(0, left), leftRoom)
+            result.right = min(max(0, right), rightRoom)
+        }
+        result.compact = CGRect(x: trigger.minX - result.left, y: trigger.minY,
+                                width: result.left + trigger.width + result.right, height: trigger.height)
+        return result
     }
 }

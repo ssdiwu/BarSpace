@@ -20,7 +20,7 @@
 | Channel | What you get |
 | --- | --- |
 | [Stable 0.1.6 · build 23](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6) | One reading per side, a shared background opacity control on macOS 26 or later and two-way clipboard scrolling. |
-| [Daily 0.1.6 (6) · build 28](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.28) | The [collapsed island](doc/GETTING_STARTED.md#compact) has the same three editors as the menu bar. Arrange up to two rows per side and click a row for details. The [CPU panel](doc/GETTING_STARTED.md#cpu) offers five temperature sources and a 60-second usage or temperature graph. |
+| [Daily 0.1.6 (7) · build 29](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.29) | Set type and width separately for the [island and menu bar](doc/GETTING_STARTED.md#compact). Pop-up titles and columns align. Keep readings visible while inspecting details. [CPU](doc/GETTING_STARTED.md#cpu) has four sources. Battery temperature stays in Battery. |
 
 [Update safely](doc/GETTING_STARTED.md#updates) · [Island and Dock](doc/GETTING_STARTED.md#compact) · [Backgrounds](doc/GETTING_STARTED.md#backgrounds) · [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility) · [Release history](CHANGELOG.md)
 

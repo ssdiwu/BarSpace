@@ -4,11 +4,13 @@
 
 ## 每日版与插件
 
-0.1.6 (6) 每日版对应全局 28（`v0.1.6-daily.28`），0.1.6 (1) 稳定版对应全局 23。源码构建号由 Scripts/build_number.py 校验。稳定版清单位于 GitHub Latest，每日版使用 daily 分支的 updates/appcast.xml。两份清单均须通过 Sparkle 验签。原生插件协作基于 daily 分支，参见[截图插件接口](PLUGINS.md#截图插件交付成图)。
+0.1.6 (7) 每日版对应全局 29（`v0.1.6-daily.29`），0.1.6 (1) 稳定版对应全局 23。源码构建号由 Scripts/build_number.py 校验。稳定版清单位于 GitHub Latest，每日版使用 daily 分支的 updates/appcast.xml。两份清单均须通过 Sparkle 验签。原生插件协作基于 daily 分支，参见[截图插件接口](PLUGINS.md#截图插件交付成图)。
 
 [安装镜像脚本](../Scripts/package-dmg)使用 Python 3.11 以上及构建依赖 ds_store==1.3.4、mac_alias==2.2.4。参数依次为已签名应用、[背景](../design/Installer/Kitty.tiff)和新 DMG 路径。普通构建和测试不需要这些额外依赖。
 
 用带时间戳的合成读数分别核对 CPU 同次测点、近 30 秒均温和最近 60 秒图。给无线、电池和 CPU 设置不同温度，检查来源切换、缺测和停用后的采集边界。灵动岛按[验收清单](../spec/ACCEPTANCE.md)的 I1f–I1h 分别验证逐行点击、菜单避让与三页编辑。另查放大预览、英文窄窗与隐藏行回读，实际系统菜单接收点击需另验。
+
+下拉控件使用 [CenteredPicker](../App/Interface/CenteredPicker.swift)。[原生专项](../Verification/NativeTests/CenteredPickerTests.swift)检查选择、禁用项、列位置及遗漏。按用途区分下拉选择、分段选择和动作菜单。另验变宽后的行点击、菜单栏实际图像留白和两处的字号保存。
 
 核对快速截图时，用合成图、独立命名的剪贴板和模拟取帧事件验证取消、超时、更新等待及存放栏交付。灵动岛标识另用合成读数核对单项与合排。真实系统权限、快捷键占用和多屏操作应单独记录，见[验证范围](VERIFICATION.md)。
 

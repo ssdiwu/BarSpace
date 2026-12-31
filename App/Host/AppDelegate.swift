@@ -32,6 +32,7 @@ struct HostSuspension {
     private var exiting = false
     private var alternateAnchor: MenuAnchor?
     private var previewRoute: PanelRoute?
+    private var detailWingRow: IslandSlot?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.actions = self
@@ -65,16 +66,7 @@ struct HostSuspension {
                 NSLog("BarSpace could not apply activation policy %ld", target.rawValue)
             }
         }
-        status.onClick = { [weak self] route, anchor in
-            guard let self, !self.wipe.isRunning else { return }
-            if self.panel.isVisible && self.model.panel == route && self.alternateAnchor == nil {
-                self.hidePanel()
-                return
-            }
-            self.alternateAnchor = nil
-            self.previewRoute = nil
-            self.displayPanel(route, at: anchor)
-        }
+        status.onClick = { [weak self] route, anchor in self?.statusClick(route, at: anchor) }
         status.onContextMenu = { [weak self] in self?.hidePanel(); self?.island.collapse() }
         status.onLocationChanged = { [weak self] in
             guard let self, self.panel.isVisible, self.alternateAnchor == nil else { return }
@@ -88,20 +80,8 @@ struct HostSuspension {
             self.hidePanel()
             if !self.island.openPinned() { self.model.go(.island) }
         }
-        panel.insideStatus = { [weak self] point in
+        connectDetailPanel { [weak self] point in
             self?.status.screenRect?.insetBy(dx: -5, dy: -5).contains(point) == true
-        }
-        panel.onDismiss = { [weak self] in
-            self?.status.setPanelHighlighted(false)
-            self?.alternateAnchor = nil
-            self?.previewRoute = nil
-            self?.island.suppressed = self?.asleep == true || self?.wipe.isRunning == true
-        }
-        island.jump = { [weak self] route, anchor in
-            guard let self else { return }
-            self.alternateAnchor = anchor
-            self.previewRoute = nil
-            self.displayPanel(route, at: anchor)
         }
         wipe.didStart = { [weak self] in
             self?.settings.permissionDrag.dismiss()
@@ -110,10 +90,69 @@ struct HostSuspension {
         }
         wipe.didEnd = { [weak self] returnToPicker in
             guard let self, !self.asleep, !self.exiting else { return }
-            self.island.suppressed = self.panel.isVisible
+            self.island.suppressed = false
             if returnToPicker && self.model.prefs.isEnabled(.wipe) && !self.panel.isVisible {
                 self.model.reveal(.detail(.wipe))
             }
+        }
+    }
+
+    func statusClick(_ route: PanelRoute, at anchor: MenuAnchor) {
+        guard !asleep, !exiting, !wipe.isRunning else { return }
+        if panel.origin != nil && model.panel == route && alternateAnchor == nil {
+            hidePanel()
+            return
+        }
+        alternateAnchor = nil
+        previewRoute = nil
+        displayPanel(route, at: anchor)
+    }
+
+    #if BARSPACE_NATIVE_TESTS
+    func prepareDetailHost() -> (AppModel, IslandController, PanelController) {
+        precondition(model.testing)
+        connectDetailPanel()
+        return (model, island, panel)
+    }
+    #endif
+
+    private func connectDetailPanel(statusContains: @escaping (CGPoint) -> Bool = { _ in false }) {
+        // The panel sees mouseDown before a wing button receives mouseUp.
+        panel.insideStatus = { [weak self] point in
+            // A preview click also arrives here before its button action.
+            if let self, self.previewRoute != nil,
+               self.alternateAnchor?.containsPreview(point) == true { return true }
+            return self?.island.containsWing(at: point) == true || statusContains(point)
+        }
+        panel.onDismiss = { [weak self] in
+            #if !BARSPACE_NATIVE_TESTS
+            self?.status.setPanelHighlighted(false)
+            #endif
+            self?.alternateAnchor = nil
+            self?.previewRoute = nil
+            self?.detailWingRow = nil
+            self?.island.detailPresented = false
+        }
+        island.wingColumnsChanged = { [weak self] left, right in
+            guard let self, let slot = self.detailWingRow, self.panel.origin != nil,
+                  let screen = self.island.anchor?.screen else { return }
+            let column = slot.side == .left ? left : right
+            guard !column.isEmpty, column != self.alternateAnchor?.column ||
+                  screen != self.alternateAnchor?.screen else { return }
+            let anchor = MenuAnchor(screen: screen, column: column)
+            self.alternateAnchor = anchor
+            self.panel.reposition(anchor)
+        }
+        island.jump = { [weak self] route, anchor in
+            guard let self, !self.asleep, !self.exiting, !self.wipe.isRunning else { return }
+            let row = self.island.pressedWingRow
+            if let row, self.detailWingRow == row, self.model.panel == route {
+                self.hidePanel()
+                return
+            }
+            self.alternateAnchor = anchor
+            self.previewRoute = nil
+            self.displayPanel(route, at: anchor, wingRow: row)
         }
     }
 
@@ -211,14 +250,19 @@ struct HostSuspension {
 
     func showPreview(_ route: PanelRoute, from anchor: MenuAnchor) {
         guard !asleep, !wipe.isRunning else { return }
-        if panel.isVisible && model.panel == route { hidePanel(); return }
+        if panel.origin != nil, model.panel == route, previewRoute == route,
+           alternateAnchor?.previewSlot == anchor.previewSlot {
+            hidePanel()
+            return
+        }
         alternateAnchor = anchor
         previewRoute = route
         displayPanel(route, at: anchor)
     }
 
     func movePreview(_ route: PanelRoute, to anchor: MenuAnchor) {
-        guard panel.isVisible, previewRoute == route, model.panel == route, alternateAnchor != nil else { return }
+        guard panel.isVisible, previewRoute == route, model.panel == route,
+              let source = alternateAnchor, source.previewSlot == anchor.previewSlot else { return }
         alternateAnchor = anchor
         panel.reposition(anchor)
     }
@@ -236,13 +280,20 @@ struct HostSuspension {
         displayPanel(route, at: anchor)
     }
 
-    private func displayPanel(_ route: PanelRoute, at anchor: MenuAnchor) {
+    private func displayPanel(_ route: PanelRoute, at anchor: MenuAnchor, wingRow: IslandSlot? = nil) {
         if let id = route.plugin, !model.prefs.isEnabled(id) { return }
+        detailWingRow = wingRow
+        island.detailPresented = true
+        #if BARSPACE_NATIVE_TESTS
+        // Use the same route and native content, without ordering a window,
+        // constructing an NSStatusItem, polling hardware or installing monitors.
+        _ = panel.prepare(route, anchor: anchor)
+        #else
         if route.plugin == .wipe { model.checkWipePermissions() }
         if route.plugin == .battery { model.refreshBatteryLimit() }
-        island.suppressed = true
         status.setPanelHighlighted(alternateAnchor == nil && anchor.pointsToItem)
         panel.show(route, anchor: anchor)
+        #endif
     }
 
     func hidePanel() { panel.close() }

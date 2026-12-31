@@ -1,8 +1,7 @@
 import SwiftUI
 import BarSpaceCore
 
-enum IslandSide: CaseIterable, Hashable {
-    case left, right
+extension IslandSide {
     var title: String {
         self == .left ? L10n.text("Settings.island.left") : L10n.text("Settings.island.right")
     }
@@ -12,11 +11,6 @@ enum IslandSide: CaseIterable, Hashable {
     func caption(index: Int, count: Int) -> String {
         count > 1 ? "\(title) \(index + 1)" : title
     }
-}
-
-struct IslandSlot: Hashable {
-    var side: IslandSide
-    var index: Int
 }
 
 struct IslandPage: View {
@@ -45,6 +39,8 @@ struct IslandSettings: View {
             switch navigation.islandEditor {
             case .order:
                 order
+                IslandWidthSettings(model: model)
+                ReadingAppearanceSettings(model: model, island: true)
                 options
             case .pairs:
                 pairs
@@ -199,7 +195,10 @@ struct IslandSettings: View {
     }
 
     private var pairs: some View {
-        Group {
+        let units = (model.prefs.leftReadings + model.prefs.rightReadings).contains {
+            !$0.iconOnly && $0.field.usesByteUnits
+        }
+        return Group {
             Hint(L10n.text("Settings.island.pairNote"), icon: "rectangle.split.1x2")
             ForEach(IslandSide.allCases, id: \.self) { side in
                 let items = model.prefs[keyPath: side.key]
@@ -219,7 +218,7 @@ struct IslandSettings: View {
                     }.frame(height: 38).controlSize(.small)
                     if !items.isEmpty {
                         Divider()
-                        pairRows(side, items)
+                        pairRows(side, items, units: units)
                     }
                 }
             }
@@ -230,17 +229,15 @@ struct IslandSettings: View {
         let value = items[index]
         let label = side.caption(index: index, count: items.count)
         let visible = model.prefs.islandItems
-        return Picker(L10n.format("Settings.itemAt", label), selection: Binding(get: { value.plugin }, set: { next in
+        let options = visible.contains(value.plugin) ? visible : [value.plugin] + visible
+        return CenteredPicker(L10n.format("Settings.itemAt", label), selection: Binding(get: { value.plugin }, set: { next in
             model.change { prefs in
                 guard prefs[keyPath: side.key] == items, value.plugin != next else { return }
                 var replacement = IslandContent(next)
                 replacement.isHidden = value.isHidden
                 prefs[keyPath: side.key][index] = replacement
             }
-        })) {
-            if !visible.contains(value.plugin) { Text(value.plugin.title).tag(value.plugin) }
-            ForEach(visible) { id in Text(id.title).tag(id) }
-        }.labelsHidden()
+        }), options: options) { $0.title }
     }
 
     private func remove(_ side: IslandSide, _ items: [IslandContent], _ index: Int) -> some View {
@@ -253,31 +250,23 @@ struct IslandSettings: View {
         }
     }
 
-    private func pairRows(_ side: IslandSide, _ items: [IslandContent]) -> some View {
-        let units = items.contains { !$0.iconOnly && $0.field.usesByteUnits }
-        return VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Color.clear.frame(width: 35)
-                Text(L10n.text("Settings.pair.item")).frame(width: 86)
-                Text(L10n.text("Settings.mark")).frame(minWidth: 100, maxWidth: .infinity)
-                Text(L10n.text("Settings.pair.reading")).frame(minWidth: 125, maxWidth: .infinity)
-                if units { Text(L10n.text("Settings.pair.unit")).frame(width: 64) }
-                Color.clear.frame(width: 25)
-            }.frame(height: 26).font(.system(size: 11)).foregroundStyle(.secondary)
+    private func pairRows(_ side: IslandSide, _ items: [IslandContent], units: Bool) -> some View {
+        VStack(spacing: 0) {
+            PairColumns.header(units: units, island: true).frame(height: 26)
             ForEach(items.indices, id: \.self) { index in
                 let item = bindingFor(side, items, index)
                 let value = items[index]
                 let label = side.caption(index: index, count: items.count)
-                HStack(spacing: 6) {
+                HStack(spacing: PairColumns.gap) {
                     Text(L10n.text(index == 0 ? "Settings.top" : "Settings.bottom"))
-                        .frame(width: 35).font(.system(size: 11)).foregroundStyle(.secondary)
-                    picker(side, items, index).frame(width: 86)
+                        .frame(width: PairColumns.position).font(.system(size: 11)).foregroundStyle(.secondary)
+                    picker(side, items, index).frame(width: PairColumns.item)
                     MetricPickers(caption: label, item: item, prefs: model.prefs)
                     if units {
                         if value.field.usesByteUnits && !value.iconOnly {
                             MetricUnitPicker(caption: label, unit: item.unit)
                         } else {
-                            Color.clear.frame(width: 64, height: 1)
+                            Color.clear.frame(width: PairColumns.unit, height: 1)
                         }
                     }
                     remove(side, items, index)

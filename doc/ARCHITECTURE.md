@@ -34,6 +34,8 @@
 
 [灵动岛设置](../App/Settings/IslandSettings.swift)与[菜单栏](../App/Settings/MenuSettings.swift)共用分段、预览标题和[选择器](../App/Settings/PairEditor.swift)。两个编辑位置及缩放分别保存于窗口会话。逐行隐藏在偏好顶层按位置和内容比对，读入时跳过不匹配的旧隐藏标记。交换左右时携带旧版回退槽。绘制层不接收点击，[行按钮](../App/Island/IslandWingButton.swift)覆盖对应侧列并按整行绘制命中底，悬停高亮单独内缩。
 
+[样式和尺寸偏好](../Modules/Sources/BarSpaceCore/ReadingAppearance.swift)保存在顶层，菜单栏和灵动岛共用[字体计算](../App/Interface/ReadingFont.swift)和[编辑控件](../App/Settings/ReadingAppearanceSettings.swift)。菜单栏用实际字体度量文字并从原生按钮图像框推导锚点。岛按列重算可用宽度，保持中央区域不变。速率列变宽时复用原生按钮，按左右侧和行号识别重复点击。普通详情只收起岛并暂停悬停，擦拭和休眠仍可隐藏整岛。
+
 [IslandContent](../Modules/Sources/BarSpaceCore/MenuModels.swift) 保留 plugin、field，新增 mark、iconOnly、unit，缺省分别为 nil、false、.compact。`marks(_:)` 合并 LineStyle 和 SingleStyle 的可选标识并去重。`resolvedMark(in:)` 优先取独立选择，未指定时按配对状态取合排行或单项标识。仅图标跟随到隐藏时改用该插件的默认行标识。双环共用单项表盘的外环、内环和环心，供电符号使用 menuSupply。灵动岛设置不改写菜单栏样式。
 
 [设置窗口](../App/Settings/SettingsWindow.swift)根据程序坞偏好和窗口开闭状态请求宿主切换激活策略。最小化不等于关窗。设置内的返回只保存页内来源，关闭设置不重开原面板。
@@ -74,7 +76,7 @@
 
 ## CPU 详情与温度
 
-[采样器](../Modules/Sources/BarSpaceSystem/SystemSampler.swift)提供读数，详情和插件设置共享[温度来源选择](../spec/PRODUCT.md#cpu-temperature)。当前均温和最高值取同次有效 CPU 测点。近 30 秒均温按实际采样时间筛选有效均温样本，复用上次读数仍剔除过期点，不增加样本数。采样失败时窗口内的均温仍可用，但曲线保留断点。Wi-Fi 和电池测点与 CPU 字段分开，电池停用时不额外采集。系统热状态独立于这些温度值。
+[采样器](../Modules/Sources/BarSpaceSystem/SystemSampler.swift)提供读数，详情和插件设置共享[温度来源选择](../spec/PRODUCT.md#cpu-temperature)。当前均温和最高值取同次有效 CPU 测点。近 30 秒均温按实际采样时间筛选有效均温样本，复用上次读数仍剔除过期点，不增加样本数。采样失败时窗口内的均温仍可用，但曲线保留断点。AirPort 单独记录。电池温度留给电池插件，CPU 历史不再保存电池温度曲线。系统热状态独立于这些温度值。
 
 最近 60 秒图的选择只影响 CPU 详情。使用率图读取使用率历史，温度图读取所选来源的历史，缺测处断开。切换来源不能把上一种温度当作新来源的样本。
 

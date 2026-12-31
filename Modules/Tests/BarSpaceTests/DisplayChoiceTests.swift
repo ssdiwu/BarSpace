@@ -33,8 +33,20 @@ struct DisplayChoiceTests {
         }
     }
 
+    @Test func daily28BatterySourceMigratesOnlyInPreferences() throws {
+        let old = Data(#"{"version":1,"preferences":{"cpuTemperatureSource":"battery","cpuTrendTemperature":true,"islandAvoidsMenu":true}}"#.utf8)
+        let prefs = try PreferencesFile.decode(old)
+        #expect(prefs.cpuTemperatureSource == .cpuMean)
+        #expect(prefs.cpuTrendTemperature && prefs.islandAvoidsMenu)
+        let saved = try PreferencesFile(prefs).data(preserving: old)
+        #expect(!String(decoding: saved, as: UTF8.self).contains("cpuTemperatureSource"))
+        #expect(try PreferencesFile.decode(saved) == prefs)
+        #expect(TemperatureSource(rawValue: "battery") == nil)
+    }
+
     @Test func badDisplayChoicesAreNotSilentlyOverwritten() {
-        for fields in [#""cpuTemperatureSource":"wrong""#, #""cpuTemperatureSource":null"#,
+        for fields in [#""cpuTemperatureSource":"Battery""#, #""cpuTemperatureSource":0"#,
+                       #""cpuTemperatureSource":"wrong""#, #""cpuTemperatureSource":null"#,
                        #""cpuTrendTemperature":1"#, #""islandAvoidsMenu":"false""#,
                        #""islandAvoidsMenu":true,"islandAvoidsMenu":false"#] {
             let data = Data(#"{"version":1,"preferences":{\#(fields)}}"#.utf8)

@@ -39,13 +39,10 @@
 "UI.cpu.peak" = "CPU Hottest Sensor";
 "UI.cpu.mean30" = "CPU 30 s Average";
 "UI.cpu.airport" = "AirPort Proximity";
-"UI.cpu.battery" = "Battery Temperature";
 "UI.cpu.peakNote" = "The hottest CPU sensor in this sample. Surface temperature can differ.";
 "UI.cpu.mean30Note" = "Observed for %ld s · %ld valid samples. Cached readings are counted only once.";
 "UI.cpu.airportNote" = "Measures the area around the Wi-Fi module. CPU and case temperatures can differ.";
-"UI.cpu.batteryNote" = "Uses the same sensor reading as Battery Details.";
 "UI.cpu.noReading" = "No reading is available for %@.";
-"UI.cpu.batteryOff" = "Enable battery monitoring to see battery temperature.";
 "UI.cpu.trend" = "Trend";
 "UI.cpu.load" = "Usage";
 "UI.cpu.temp" = "Temperature";

@@ -8,12 +8,10 @@ extension TemperatureSource {
         case .cpuPeak: L10n.text("UI.cpu.peak")
         case .cpuMean30: L10n.text("UI.cpu.mean30")
         case .airport: L10n.text("UI.cpu.airport")
-        case .battery: L10n.text("UI.cpu.battery")
         }
     }
 
-    func explanation(_ data: Readings, batteryEnabled: Bool) -> String {
-        if self == .battery && !batteryEnabled { return L10n.text("UI.cpu.batteryOff") }
+    func explanation(_ data: Readings) -> String {
         guard data.temperature(self) != nil else {
             return L10n.format("UI.cpu.noReading", title)
         }
@@ -25,7 +23,6 @@ extension TemperatureSource {
             return L10n.format("UI.cpu.mean30Note", Int(data.cpuMean30ObservedSeconds.rounded()),
                                data.cpuMean30SampleCount)
         case .airport: return L10n.text("UI.cpu.airportNote")
-        case .battery: return L10n.text("UI.cpu.batteryNote")
         }
     }
 
@@ -39,10 +36,8 @@ struct TemperaturePicker: View {
     @Binding var source: TemperatureSource
 
     var body: some View {
-        Picker(L10n.text("UI.cpu.source"), selection: $source) {
-            ForEach(TemperatureSource.allCases) { item in Text(item.title).tag(item) }
-        }
-        .labelsHidden().controlSize(.small)
+        CenteredPicker(L10n.text("UI.cpu.source"), selection: $source,
+                       options: TemperatureSource.allCases) { $0.title }.controlSize(.small)
     }
 }
 

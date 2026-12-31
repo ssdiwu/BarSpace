@@ -39,13 +39,10 @@
 "UI.cpu.peak" = "CPU 最高测点";
 "UI.cpu.mean30" = "CPU 近 30 秒均温";
 "UI.cpu.airport" = "AirPort 附近温度";
-"UI.cpu.battery" = "电池温度";
 "UI.cpu.peakNote" = "本次采样中最热的 CPU 测点。芯片内部和机身表面温度不同。";
 "UI.cpu.mean30Note" = "已观察 %ld 秒，按 %ld 次有效采样计算均温。缓存读数不重复计入。";
 "UI.cpu.airportNote" = "测量 Wi-Fi 模块附近的温度，与 CPU 和机身表面温度不同。";
-"UI.cpu.batteryNote" = "与电池详情使用同一温度读数。";
 "UI.cpu.noReading" = "当前没有可用的%@读数。";
-"UI.cpu.batteryOff" = "电池监测已停用。启用后才能查看电池温度。";
 "UI.cpu.trend" = "趋势图";
 "UI.cpu.load" = "使用率";
 "UI.cpu.temp" = "温度";

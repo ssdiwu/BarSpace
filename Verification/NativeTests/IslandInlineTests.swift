@@ -376,7 +376,9 @@ import Testing
         view.sizingOptions = []
         panel.contentView = view
         func picker(_ v: NSView) -> NSSegmentedControl? {
-            if let control = v as? NSSegmentedControl, control.segmentCount == 4 { return control }
+            // The font-weight picker also has four segments.
+            if let control = v as? NSSegmentedControl, control.segmentCount == 4,
+               control.label(forSegment: 0) == L10n.format("Settings.island.fadeValue", 3) { return control }
             return v.subviews.lazy.compactMap { picker($0) }.first
         }
         func settle() async throws {
@@ -407,6 +409,7 @@ import Testing
         let reopened = AppModel(sharing: SharingService(testing: true), verificationStorage: store)
         defer { reopened.stop() }
         #expect(reopened.prefs.islandFadeDepth == 5 && !reopened.recoveryRequired)
+        #expect(reopened.prefs.islandAppearance == .island)
         #expect(!panel.isVisible)
     }
 

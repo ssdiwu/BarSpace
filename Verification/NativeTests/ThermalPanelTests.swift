@@ -62,6 +62,8 @@ import Testing
         let model = try sampleModel()
         defer { model.stop() }
         let mean = model.readings[.cpuTemperature]
+        #expect(model.readings[.batteryTemperature] != nil)
+        #expect(TemperatureSource.allCases == [.cpuMean, .cpuPeak, .cpuMean30, .airport])
         let oldMenu = model.readings.string(.cpuTemperature, mode: .compact)
         let original = model.history
         for source in TemperatureSource.allCases {
@@ -74,11 +76,29 @@ import Testing
             #expect(model.history == original)
         }
         model.change { $0.setEnabled(.battery, false) }
-        #expect(model.readings.temperature(.battery) == nil)
-        #expect(model.history[temperature: .battery].isEmpty)
+        #expect(model.readings[.batteryTemperature] == nil)
+        #expect(model.history[.batteryTemperature].isEmpty)
         #expect(!model.history[temperature: .cpuPeak].isEmpty)
-        #expect(TemperatureSource.battery.explanation(model.readings, batteryEnabled: false)
-                == L10n.text("UI.cpu.batteryOff"))
+        for source in TemperatureSource.allCases {
+            #expect(model.history[temperature: source] == original[temperature: source])
+        }
+    }
+
+    @Test @available(macOS 26, *)
+    func nativeBatteryRetainsItsTemperature() throws {
+        let model = try sampleModel()
+        defer { model.stop() }
+        var data = model.readings
+        data.battery.present = true
+        data.battery.state = .onBattery
+        data.battery.charge = .init(value: 95, supported: [80, 85, 90, 95, 100])
+        data[.batteryTemperature] = 32.5
+        model.setBatteryPreview(data, history: model.history)
+        let view = NativeBatteryView(model: model)
+        try #require(view.refresh())
+        let nodes = try #require(view.accessibilityChildren() as? [NSAccessibilityElement])
+        let temperature = try #require(nodes.first { $0.accessibilityLabel() == L10n.text("UI.battery.temperature") })
+        #expect(temperature.accessibilityValue() as? String == data.string(.batteryTemperature))
     }
 
     @Test func thermalSourcesAndBothTrendsRender() async throws {
@@ -101,7 +121,7 @@ import Testing
                 $0.cpuTrendTemperature = true
                 $0.cpuTemperatureSource = source
             }
-            try await panel("CPUTemp-" + source.rawValue, dark: source != .cpuPeak && source != .battery)
+            try await panel("CPUTemp-" + source.rawValue, dark: source != .cpuPeak)
         }
         model.change { $0.setEnabled(.battery, false) }
         try await panel("CPUTemp-Off", dark: true)

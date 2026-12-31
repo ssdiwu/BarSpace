@@ -32,6 +32,9 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var pairs = [Pair(.cpu, .memory)]
     public var singles = Dictionary(uniqueKeysWithValues: PluginID.metrics.map { ($0, SingleStyle(id: $0)) })
     public var lines = Dictionary(uniqueKeysWithValues: PluginID.metrics.map { ($0, LineStyle(id: $0)) })
+    public var menuAppearance = ReadingAppearance.menu
+    public var islandAppearance = ReadingAppearance.island
+    public var islandSizing = IslandSizing()
     public var gap = 3
     public var markGap = 2
     public var usagePeriod = UsagePeriod.today
@@ -128,6 +131,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case appearance, panelOpacity, islandOpacity, panelFrost, islandFrost, islandFadeDepth, dock
         case plugins, screenshotEnabled
+        case menuAppearance, islandAppearance, islandSizing
         case order, pairs, singles, lines, gap, markGap, usagePeriod, networkWidth, extraWidth
         case island, leftExtra, rightExtra, islandStyles
         case hiddenIslandRows, islandAvoidsMenu, cpuTemperatureSource, cpuTrendTemperature
@@ -152,6 +156,9 @@ public struct Preferences: Codable, Equatable, Sendable {
         }
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(appearance, forKey: .appearance)
+        if menuAppearance != .menu { try c.encode(menuAppearance, forKey: .menuAppearance) }
+        if islandAppearance != .island { try c.encode(islandAppearance, forKey: .islandAppearance) }
+        if islandSizing != IslandSizing() { try c.encode(islandSizing, forKey: .islandSizing) }
         try c.encode(panelOpacity, forKey: .panelOpacity)
         try c.encode(islandOpacity, forKey: .islandOpacity)
         try c.encode(panelFrost, forKey: .panelFrost)
@@ -198,6 +205,9 @@ public struct Preferences: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        if c.contains(.menuAppearance) { menuAppearance = try c.decode(ReadingAppearance.self, forKey: .menuAppearance) }
+        if c.contains(.islandAppearance) { islandAppearance = try c.decode(ReadingAppearance.self, forKey: .islandAppearance) }
+        if c.contains(.islandSizing) { islandSizing = try c.decode(IslandSizing.self, forKey: .islandSizing) }
         if c.contains(.appearance) { appearance = try c.decode(Appearance.self, forKey: .appearance) }
         if c.contains(.panelOpacity) { panelOpacity = try c.decode(Int.self, forKey: .panelOpacity) }
         // Older versions stored one value for both windows. Copy it only on import.
@@ -216,7 +226,13 @@ public struct Preferences: Codable, Equatable, Sendable {
         if c.contains(.dock) { dock = try c.decode(Bool.self, forKey: .dock) }
         if c.contains(.islandAvoidsMenu) { islandAvoidsMenu = try c.decode(Bool.self, forKey: .islandAvoidsMenu) }
         if c.contains(.cpuTemperatureSource) {
-            cpuTemperatureSource = try c.decode(TemperatureSource.self, forKey: .cpuTemperatureSource)
+            // Daily 28 offered the battery sensor here. Only that retired value migrates.
+            let raw = try c.decode(String.self, forKey: .cpuTemperatureSource)
+            guard let source = raw == "battery" ? .cpuMean : TemperatureSource(rawValue: raw) else {
+                throw DecodingError.dataCorruptedError(forKey: .cpuTemperatureSource, in: c,
+                                                        debugDescription: "Unknown CPU temperature source")
+            }
+            cpuTemperatureSource = source
         }
         if c.contains(.cpuTrendTemperature) { cpuTrendTemperature = try c.decode(Bool.self, forKey: .cpuTrendTemperature) }
         if c.contains(.plugins) {
@@ -428,6 +444,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         pairs = defaults.pairs
         singles = defaults.singles
         lines = defaults.lines
+        menuAppearance = defaults.menuAppearance
         gap = defaults.gap
         markGap = defaults.markGap
         networkWidth = defaults.networkWidth
@@ -445,7 +462,10 @@ public struct Preferences: Codable, Equatable, Sendable {
         islandFrost = percent(islandFrost)
         islandFadeDepth = min(Self.islandFadeDepthRange.upperBound, max(Self.islandFadeDepthRange.lowerBound, islandFadeDepth))
         gap = min(9, max(1, gap))
-        markGap = min(6, max(0, markGap))
+        markGap = min(8, max(0, markGap))
+        menuAppearance.normalize()
+        islandAppearance.normalize()
+        islandSizing.normalize()
         extraWidth = min(144, max(0, extraWidth))
         var seen = Set<PluginID>()
         order = (order + PluginID.metrics).filter { $0.isMetric && seen.insert($0).inserted }
@@ -574,12 +594,17 @@ public struct PreferencesFile: Codable, Sendable {
     // v1 nested wire keys only. The envelope and top-level preferences remain
     // extensible because we can preserve their unknown members verbatim.
     private static let nested: [String: Shape] = {
+        let reading = Shape.object(["face": .leaf, "weight": .leaf, "pointSize": .leaf,
+                                    "monospacedDigits": .leaf, "iconSize": .leaf, "lineGap": .leaf, "alignment": .leaf])
         let wing = Shape.object(["plugin": .leaf, "field": .leaf])
         let style = Shape.object(["plugin": .leaf, "field": .leaf, "mark": .leaf, "iconOnly": .leaf, "unit": .leaf])
         let part = Shape.object(["hidden": .object([:]), "icon": .object([:]), "field": .object(["_0": .leaf])])
         let dial = Shape.object(["outer": part, "inner": part, "center": part,
                                  "top": part, "bottom": part, "hideText": .leaf])
         return [
+            "menuAppearance": reading, "islandAppearance": reading,
+            "islandSizing": .object(["equalWidth": .leaf, "leftWidth": .leaf, "rightWidth": .leaf,
+                                     "padding": .leaf, "markGap": .leaf, "networkWidth": .leaf]),
             "plugins": .pluginMap(.object(["enabled": .leaf, "locations": .leaf]), metricsOnly: false),
             "lines": .pluginMap(.object(["mark": .leaf, "field": .leaf, "unit": .leaf]), metricsOnly: true),
             "singles": .pluginMap(.object(["mark": .leaf, "first": .leaf, "second": .leaf, "vertically": .leaf,

@@ -155,6 +155,11 @@ private final class DetailPanel: NSPanel {
         return window
     }
 
+    func dismissIfOutside(at point: CGPoint) {
+        guard !staysForFileDrop, insideStatus?(point) != true else { return }
+        close()
+    }
+
     private func observeIfNeeded() {
         guard local == nil else { return }
         local = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]) {
@@ -168,22 +173,20 @@ private final class DetailPanel: NSPanel {
                     self.close()
                     return nil
                 }
-            } else if !self.staysForFileDrop && event.window !== self.window && self.insideStatus?(NSEvent.mouseLocation) != true {
-                self.close()
+            } else if event.window !== self.window {
+                self.dismissIfOutside(at: NSEvent.mouseLocation)
             }
             return event
         }
         global = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) {
             [weak self] _ in
-            guard let self, !self.staysForFileDrop, self.insideStatus?(NSEvent.mouseLocation) != true else { return }
-            self.close()
+            self?.dismissIfOutside(at: NSEvent.mouseLocation)
         }
         focus = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,
                                                         object: window, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, !self.staysForFileDrop, self.window?.isKeyWindow == false,
-                      self.insideStatus?(NSEvent.mouseLocation) != true else { return }
-                self.close()
+                guard let self, self.window?.isKeyWindow == false else { return }
+                self.dismissIfOutside(at: NSEvent.mouseLocation)
             }
         }
     }

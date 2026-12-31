@@ -23,13 +23,14 @@ struct TemperatureTests {
 
     @Test func publicSourcesAndPressure() throws {
         let sources = TemperatureSource.allCases
-        #expect(sources.map(\.id) == [.cpuMean, .cpuPeak, .cpuMean30, .airport, .battery])
+        #expect(sources.map(\.id) == [.cpuMean, .cpuPeak, .cpuMean30, .airport])
         let data = try JSONEncoder().encode(sources)
         #expect(try JSONDecoder().decode([TemperatureSource].self, from: data) == sources)
         #expect(sources.allSatisfy { Readings().temperature($0) == nil })
         #expect(Readings().thermalPressure == nil)
         let sample = reading(at: 1)
-        #expect(sources.map { sample.temperature($0) } == [40, 45, 39, 25, 32])
+        #expect(sources.map { sample.temperature($0) } == [40, 45, 39, 25])
+        #expect(sample[.batteryTemperature] == 32)
         #expect(ThermalPressure(.nominal) == .nominal)
         #expect(ThermalPressure(.fair) == .fair)
         #expect(ThermalPressure(.serious) == .serious)
@@ -64,10 +65,10 @@ struct TemperatureTests {
         }
         #expect(polls == 21)
         let expected = stride(from: 3, through: 60, by: 3).map(Double.init)
-        for source in TemperatureSource.allCases where source != .battery {
+        for source in TemperatureSource.allCases {
             #expect(history[temperature: source].map(\.time) == expected)
         }
-        #expect(history[temperature: .battery].map(\.time) == (1...61).map(Double.init))
+        #expect(history[.batteryTemperature].isEmpty)
         #expect(history[temperature: .cpuPeak].last?.value == 85)
         #expect(history[temperature: .airport].last?.value == 33)
     }
@@ -150,7 +151,7 @@ struct TemperatureTests {
         #expect(history[temperature: .cpuPeak].map(\.value) == [50, nil, 56, 59])
         #expect(history[temperature: .cpuMean30].map(\.value) == [40, nil, 43, 45])
         #expect(history[temperature: .airport].map(\.value) == [25, 26, nil, 25])
-        for source in TemperatureSource.allCases where source != .battery {
+        for source in TemperatureSource.allCases {
             let series = history[temperature: source]
             let lines = zip(series, series.dropFirst()).map { $1.temperatureConnects(to: $0, source: source) }
             #expect(lines == (source == .airport ? [true, false, false] : [false, false, true]))
@@ -175,10 +176,9 @@ struct TemperatureTests {
         let start = History.Sample(0, 40)
         let next = History.Sample(3.5, 40)
         #expect(!next.connects(to: start))
-        #expect(!next.temperatureConnects(to: start, source: .battery))
-        #expect(History.Sample(2.7, 30).temperatureConnects(to: start, source: .battery))
+        #expect(History.Sample(2.7, 30).connects(to: start))
         for source in TemperatureSource.allCases {
-            #expect(next.temperatureConnects(to: start, source: source) == (source != .battery))
+            #expect(next.temperatureConnects(to: start, source: source))
             for point in [History.Sample(1, nil), .init(1, .nan), .init(0, 1), .init(-1, 1), .init(6, 1)] {
                 #expect(!point.temperatureConnects(to: start, source: source))
             }
@@ -198,12 +198,13 @@ struct TemperatureTests {
             var disabled = history
             disabled.add(reading(at: 2), at: 2, enabled: plugin == .cpu ? [.battery] : [.cpu])
             for source in TemperatureSource.allCases {
-                let cleared = (source == .battery) == (plugin == .battery)
+                let cleared = plugin == .cpu
                 #expect((removed.temperature(source) == nil) == cleared)
                 #expect(discarded[temperature: source].isEmpty == cleared)
                 #expect(disabled[temperature: source].isEmpty == cleared)
                 #expect(snapshot[temperature: source].count == 1)
             }
+            #expect(removed[.batteryTemperature] == (plugin == .battery ? nil : 32))
             #expect(removed.cpuSensorLabel == (plugin == .cpu ? nil : "sensor A"))
             #expect(removed.thermalPressure == (plugin == .cpu ? nil : .fair))
             #expect(removed.cpuMean30SampleCount == (plugin == .cpu ? 0 : 3))
@@ -213,6 +214,19 @@ struct TemperatureTests {
         }
         history.add(sample, at: 2, enabled: [])
         #expect(history == History())
+    }
+
+    @Test func batterySamplesNeverEnterThermalHistory() {
+        var withBattery = History(), withoutBattery = History()
+        for tick in 0...65 {
+            let t = Double(tick)
+            var sample = reading(at: t)
+            sample[.batteryTemperature] = t
+            withBattery.add(sample, at: t, enabled: [.battery])
+            withoutBattery.add(Readings(), at: t, enabled: [.battery])
+        }
+        #expect(withBattery == withoutBattery)
+        for source in TemperatureSource.allCases { #expect(withBattery[temperature: source].isEmpty) }
     }
 
     @Test func staleOrInvalidTimestampsDoNotInventSamples() {
@@ -229,7 +243,7 @@ struct TemperatureTests {
         sample.cpuTemperatureSampledAt = 9
         add(sample, 12)
         #expect(history[temperature: .cpuMean] == [.init(9, 40)])
-        #expect(history[temperature: .battery].map(\.time) == [11, 12])
+        #expect(sample[.batteryTemperature] == 32)
         for stamp: Double? in [nil, .nan, .infinity, 15, -50] {
             sample.cpuTemperatureSampledAt = stamp
             add(sample, 13)

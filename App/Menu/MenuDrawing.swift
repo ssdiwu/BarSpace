@@ -107,16 +107,20 @@ struct BarDrawing {
                     ink.withAlphaComponent(0.24).setFill()
                     path.fill()
                 }
-                if let text = value.text {
-                    let font = ColumnArt.font
+                if let text = value.text, let font = value.font {
                     let size = value.textSize
-                    text.draw(at: CGPoint(x: (cell.frame.midX - size.width / 2).halfPixel,
-                                          y: (cell.frame.midY - size.height / 2).halfPixel),
+                    let area = cell.frame.insetBy(dx: 2, dy: 0)
+                    let x = prefs.menuAppearance.alignment.origin(in: area, width: size.width)
+                    text.draw(at: CGPoint(x: x, y: (area.midY - size.height / 2).halfPixel),
                               withAttributes: [.font: font, .foregroundColor: ink])
                 }
-                for row in value.rows {
-                    let frame = cell.rect(of: row.id)
-                    let x = (frame.midX - row.width / 2).halfPixel
+                for (index, row) in value.rows.enumerated() {
+                    let frame = row.combined
+                        ? cell.frame.line(bottom: index == 1, gap: prefs.menuAppearance.lineGap)
+                        : cell.frame
+                    // Extra width surrounds a standalone mark equally, regardless of text alignment.
+                    let alignment: ReadingAlignment = row.fields.isEmpty ? .center : prefs.menuAppearance.alignment
+                    let x = alignment.origin(in: frame, width: row.width)
                     let rect = CGRect(x: x, y: frame.minY, width: row.width, height: frame.height)
                     row.paint(in: rect, ink: ink, readings: readings, history: history, awakeState: awakeState)
                 }
@@ -162,10 +166,28 @@ private extension CGFloat {
     var halfPixel: CGFloat { (self * 2).rounded() / 2 }
 }
 
+private extension CGRect {
+    // The gap belongs to the artwork only. The two hit regions still meet at midY.
+    func line(bottom: Bool, gap: Int) -> CGRect {
+        let h = (height - CGFloat(gap)) / 2
+        return CGRect(x: minX, y: bottom ? maxY - h : minY, width: width, height: h)
+    }
+}
+
+private extension ReadingAlignment {
+    func origin(in rect: CGRect, width: CGFloat) -> CGFloat {
+        switch self {
+        case .leading: rect.minX
+        case .center: (rect.midX - width / 2).halfPixel
+        case .trailing: rect.maxX - width
+        }
+    }
+}
+
 private struct ColumnArt {
     let rows: [StripRow]
     let width: CGFloat
-    static var font: NSFont { .monospacedDigitSystemFont(ofSize: 12, weight: .medium) }
+    private(set) var font: NSFont?
     private(set) var text: NSString?
     private(set) var textSize: CGSize = .zero
     init(_ column: MenuColumn, _ prefs: Preferences, _ readings: Readings, _ community: [PluginReading]) {
@@ -176,7 +198,9 @@ private struct ColumnArt {
             rows = []
             let line = (community.first { $0.id == id }?.text ?? "") as NSString
             text = line
-            textSize = line.size(withAttributes: [.font: Self.font])
+            let font = prefs.menuAppearance.readingFont(12)
+            self.font = font
+            textSize = line.size(withAttributes: [.font: font])
             width = ceil(textSize.width) + 4
             return
         case .fallback: rows = [StripRow(id: nil, prefs: prefs, combined: false, readings: readings)]
@@ -191,7 +215,7 @@ private struct ColumnArt {
 private final class StripResources: @unchecked Sendable {
     static let shared = StripResources()
     private let images = NSCache<NSString, NSImage>()
-    private let labels = NSCache<NSString, Label>()
+    private let labels = NSCache<NSArray, Label>()
     private init() {
         images.countLimit = 48
         labels.countLimit = 96
@@ -202,17 +226,18 @@ private final class StripResources: @unchecked Sendable {
         let font: NSFont
         let width: CGFloat
 
-        init(_ value: String, size: CGFloat, weight: NSFont.Weight) {
+        init(_ value: String, font: NSFont) {
             text = value as NSString
-            font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+            self.font = font
             width = text.size(withAttributes: [.font: font]).width
         }
     }
 
-    func label(_ value: String, size: CGFloat, weight: NSFont.Weight) -> Label {
-        let key = "\(size):\(weight.rawValue):\(value)" as NSString
+    func label(_ value: String, font: NSFont) -> Label {
+        // The descriptor includes the digit feature, design, weight and effective size.
+        let key: NSArray = [font.fontDescriptor, value]
         if let cached = labels.object(forKey: key) { return cached }
-        let result = Label(value, size: size, weight: weight)
+        let result = Label(value, font: font)
         labels.setObject(result, forKey: key)
         return result
     }
@@ -239,7 +264,9 @@ private struct StripRow {
     let unit: UnitStyle
     let markWidth: CGFloat
     let width: CGFloat
-    let typeSize: CGFloat
+    let appearance: ReadingAppearance
+    let font: NSFont
+    let markFont: NSFont
     let fieldWidths: [CGFloat]
     let gap: CGFloat
     let runtimeUnavailable: Bool
@@ -286,13 +313,22 @@ private struct StripRow {
             vertical = single.vertically && fields.count > 1
         }
         runtimeUnavailable = missingRuntime
+        let appearance = markOnly == nil ? prefs.menuAppearance : prefs.islandAppearance
+        self.appearance = appearance
         let small = combined || vertical
-        typeSize = small ? 9.4 : (fields.count > 1 ? 11.3 : 12)
+        let lineHeight = (22 - CGFloat(appearance.lineGap)) / 2
+        let automatic: CGFloat = small ? 9.4 : (fields.count > 1 ? 11.3 : 12)
+        let font = appearance.readingFont(automatic, maxSize: small ? lineHeight * 0.9 : 12)
+        self.font = font
+        markFont = mark == .label
+            ? appearance.readingFont(combined ? 8 : 9.5, maxSize: combined ? lineHeight * 0.9 : 12)
+            : font
+        // IslandWingArt supplies a 20 pt source graphic. Its host owns the final size.
         markWidth = switch mark {
-        case .icon, .battery, .power: combined ? 11 : 16
-        case .label: Self.width(of: Self.abbreviation(plugin), size: combined ? 8 : 9.5, weight: .semibold)
+        case .icon, .battery, .power: appearance.markSize(combined ? 11 : 16, maxSize: combined ? lineHeight : 20)
+        case .label: Self.width(of: Self.abbreviation(plugin), font: markFont)
         case .sparkline: combined ? 21 : 28
-        case .rings: 20
+        case .rings: markOnly == nil ? appearance.markSize(20) : 20
         case .arrows, .words, .hidden: 0
         }
         var widths: [CGFloat] = []
@@ -301,7 +337,7 @@ private struct StripRow {
             let v = fit ? readings.string(field, mode: unit == .compact ? .compact : .full)
                         : Self.placeholder(field, compact: unit == .compact)
             let prefix = Self.direction(field, mark)
-            widths.append(Self.width(of: prefix + v, size: typeSize) + (prefix.isEmpty ? 0 : gap))
+            widths.append(Self.width(of: prefix + v, font: font) + (prefix.isEmpty ? 0 : gap))
         }
         fieldWidths = widths
         let fieldSpace = vertical ? (widths.max() ?? 0) :
@@ -331,8 +367,8 @@ private struct StripRow {
         return keys
     }
 
-    private static func width(of text: String, size: CGFloat, weight: NSFont.Weight = .medium) -> CGFloat {
-        ceil(StripResources.shared.label(text, size: size, weight: weight).width)
+    private static func width(of text: String, font: NSFont) -> CGFloat {
+        ceil(StripResources.shared.label(text, font: font).width)
     }
 
     private static func placeholder(_ key: Field, compact: Bool) -> String {
@@ -411,10 +447,10 @@ private struct StripRow {
             switch mark {
             case .icon, .power, .battery:
                 let s = symbol(readings, awakeState: awakeState)
-                Self.icon(s, in: markFrame.insetBy(dx: 0, dy: combined ? 0.6 : 2.5), ink: ink)
+                let h = combined ? min(markWidth, markFrame.height - 1.2) : min(markWidth + 1, 20)
+                Self.icon(s, in: markFrame.insetBy(dx: 0, dy: (markFrame.height - h) / 2), ink: ink)
             case .label:
-                Self.text(Self.abbreviation(id ?? .cpu), frame: markFrame, size: combined ? 8 : 9.5,
-                          ink: ink, weight: .semibold)
+                Self.text(Self.abbreviation(id ?? .cpu), frame: markFrame, font: markFont, ink: ink)
             case .sparkline: spark(in: markFrame, ink: ink, history: history)
             case .rings: dial(in: markFrame, ink: ink, readings: readings)
             default: break
@@ -423,42 +459,47 @@ private struct StripRow {
         var x = frame.minX + markWidth + (markWidth > 0 ? gap : 0)
         let labels = fields.map { readings.string($0, mode: format) }
         let sharedTextWidth = vertical && id == .network ? labels.map {
-            Self.width(of: $0, size: typeSize)
+            Self.width(of: $0, font: font)
         }.max() : nil
         for (index, field) in fields.enumerated() {
-            let height = vertical ? frame.height / 2 : frame.height
-            let y = vertical ? frame.minY + height * CGFloat(index) : frame.minY
+            let line = vertical ? frame.line(bottom: index == 1, gap: appearance.lineGap) : frame
+            let height = line.height
+            let y = line.minY
             let area = CGRect(x: x, y: y, width: vertical ? frame.maxX - x : fieldWidths[index], height: height)
             let text = labels[index]
             let prefix = Self.direction(field, mark)
             if prefix.isEmpty {
-                Self.text(text, frame: area, size: typeSize, ink: ink)
+                Self.text(text, frame: area, font: font, ink: ink, alignment: appearance.alignment)
             } else {
-                let prefixWidth = Self.width(of: prefix, size: typeSize)
+                let prefixWidth = Self.width(of: prefix, font: font)
                 let available = max(0, area.width - prefixWidth - gap)
-                let textWidth = min(available, sharedTextWidth ?? Self.width(of: text, size: typeSize))
-                let start = (area.minX + (available - textWidth) / 2).halfPixel
+                let textWidth = min(available, sharedTextWidth ?? Self.width(of: text, font: font))
+                let start = appearance.alignment.origin(in: area, width: prefixWidth + gap + textWidth)
                 Self.text(prefix, frame: CGRect(x: start, y: y, width: prefixWidth, height: height),
-                          size: typeSize, ink: ink)
+                          font: font, ink: ink)
                 Self.text(text, frame: CGRect(x: start + prefixWidth + gap, y: y, width: textWidth, height: height),
-                          size: typeSize, ink: ink, alignment: .right)
+                          font: font, ink: ink, alignment: appearance.alignment == .leading ? .leading : .trailing)
             }
             if !vertical { x += area.width + 4 }
         }
     }
 
-    private static func text(_ text: String, frame: CGRect, size: CGFloat, ink: NSColor,
-                             weight: NSFont.Weight = .medium, alignment: NSTextAlignment = .center) {
+    private static func text(_ text: String, frame: CGRect, font: NSFont, ink: NSColor,
+                             alignment: ReadingAlignment = .center) {
         guard frame.width > 0 else { return }
-        var label = StripResources.shared.label(text, size: size, weight: weight)
-        if label.width > frame.width {
-            label = StripResources.shared.label(text, size: max(4.8, size * frame.width / label.width), weight: weight)
-        }
-        let x = alignment == .right ? frame.maxX - label.width : frame.midX - label.width / 2
-        let y = frame.midY - (label.font.ascender - label.font.descender) / 2
-        label.text.draw(at: CGPoint(x: x.halfPixel, y: y.halfPixel),
-                        withAttributes: [.font: label.font, .foregroundColor: ink])
+        let label = StripResources.shared.label(text, font: font)
+        // Scale the measured glyph run as a whole, even for long localized supply labels.
+        let scale = min(1, frame.width / max(1, label.width))
+        let x = alignment.origin(in: frame, width: label.width * scale)
+        let y = (frame.midY - (label.font.ascender - label.font.descender) * scale / 2).halfPixel
+        guard let gc = NSGraphicsContext.current?.cgContext else { return }
+        gc.saveGState()
+        gc.translateBy(x: x, y: y)
+        gc.scaleBy(x: scale, y: scale)
+        label.text.draw(at: .zero, withAttributes: [.font: label.font, .foregroundColor: ink])
+        gc.restoreGState()
     }
+
     private static func icon(_ name: String, in rect: CGRect, ink: NSColor) {
         guard let icon = StripResources.shared.icon(name, pointSize: min(15, rect.height), ink: ink),
               icon.size.width > 0 && icon.size.height > 0 else { return }
@@ -470,7 +511,13 @@ private struct StripRow {
     }
 
     private func dial(in rect: CGRect, ink: NSColor, readings: Readings) {
-        let center = NSPoint(x: rect.midX, y: rect.midY)
+        guard let gc = NSGraphicsContext.current?.cgContext else { return }
+        gc.saveGState()
+        defer { gc.restoreGState() }
+        gc.translateBy(x: rect.midX, y: rect.midY)
+        let scale = min(rect.width, rect.height) / 20
+        gc.scaleBy(x: scale, y: scale)
+        let center = NSPoint.zero
         let model = style.dial
         let nested = model.outer != .hidden && model.inner != .hidden
         for pos: DialPosition in [.outer, .inner] {
@@ -496,7 +543,7 @@ private struct StripRow {
         switch model.center {
         case .hidden: break
         case .field(let key): Self.text(readings.string(key, mode: .dial), frame: frame,
-                                         size: min(11, inside * 0.76), ink: ink, weight: .semibold)
+                                         font: appearance.readingFont(11, maxSize: min(11, inside * 0.76)), ink: ink)
         case .icon: Self.icon(id == .battery ? readings.menuSupply.symbol : id?.symbol ?? "cpu",
                               in: frame.insetBy(dx: 0.4, dy: 0.4), ink: ink)
         }
@@ -527,7 +574,7 @@ private struct StripRow {
         let entries = sparkSamples(history[sparkField])
         let area = rect.insetBy(dx: 0.5, dy: combined ? 1.25 : 3.5)
         guard !entries.isEmpty else {
-            Self.text("—", frame: rect, size: 9, ink: ink)
+            Self.text("—", frame: rect, font: appearance.readingFont(9, maxSize: rect.height * 0.9), ink: ink)
             return
         }
         let maxValue = field.isPercentage ? 100 : max(1, entries.compactMap(\.value).max() ?? 1)

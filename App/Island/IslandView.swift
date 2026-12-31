@@ -1,9 +1,158 @@
 import SwiftUI
 import BarSpaceCore
 
+enum IslandSide: CaseIterable, Hashable { case left, right }
+
+struct IslandSlot: Hashable {
+    let side: IslandSide
+    let index: Int
+}
+
 enum IslandPhase: Equatable {
     case resting, open, pinned, notice(IslandNotice), screenshot
     var isOpen: Bool { self == .open || self == .pinned }
+}
+
+extension IslandContent {
+    var followsSpeed: Bool { plugin == .network && field.isSpeed && !iconOnly }
+
+    // Use the same units and direction prefixes as the displayed reading.
+    // Only live network rates may resize their column between samples.
+    fileprivate func reservation(font: NSFont) -> CGFloat {
+        let compact = unit == .compact
+        let samples: [String]
+        if field.isPercentage {
+            samples = ["100%", "888%"]
+        } else if field.usesByteUnits {
+            let prefix = field == .diskRead ? "R " : field == .diskWrite ? "W " : ""
+            let bytes = compact ? "888M" : (field.isSpeed ? "88.8 MB/s" : "88.8 MB")
+            samples = [prefix + bytes]
+        } else {
+            switch field {
+            case .supply: samples = Supply.allCases.map(\.compact)
+            case .memoryPressure: samples = [MemoryPressure.normal, .warning, .critical].map(\.title)
+            case .batteryTemperature, .cpuTemperature: samples = ["188°"]
+            case .runtime: samples = ["188h88m"]
+            case .hours: samples = ["188h"]
+            case .minutes: samples = ["88m"]
+            case .duration: samples = ["10080m"]
+            case .watts: samples = ["+188.8W"]
+            case .cycles: samples = ["88888"]
+            default: samples = ["888"]
+            }
+        }
+        return samples.map { measured($0, font: font) }.max() ?? 0
+    }
+}
+
+private func measured(_ text: String, font: NSFont) -> CGFloat {
+    ceil((text as NSString).size(withAttributes: [.font: font]).width)
+}
+
+/// Measuring and drawing use identical type, mark bounds and row spacing.
+/// The rendered block uses the current strings, so alignment applies to both rows together.
+@MainActor private struct IslandColumn {
+    struct Row {
+        let item: IslandContent
+        let art: IslandWingArt
+        let mark: CGSize
+        let labelFont: NSFont?
+        let valueWidth: CGFloat
+    }
+
+    let rows: [Row]
+    let font: NSFont
+    let stacked: Bool
+    let gap: CGFloat
+    let lineGap: CGFloat
+    let rowHeight: CGFloat
+    let valueWidth: CGFloat
+    let markWidth: CGFloat
+    let width: CGFloat
+
+    init(_ items: [IslandContent], model: AppModel, plan: IslandGeometry, reserving: Bool) {
+        let prefs = model.prefs
+        let appearance = prefs.islandAppearance
+        let paired = items.count > 1
+        let stack = !paired && plan.notched
+        let height = plan.compact.height
+        let spacing = paired ? CGFloat(appearance.lineGap) : 0
+        let available = paired ? (height - spacing) / 2 : height
+        let markGap = CGFloat(prefs.islandSizing.markGap)
+        let automatic: CGFloat = paired ? 10 : stack ? 9.5 : 11
+        let type = appearance.readingFont(automatic, maxSize: min(12, floor(available / 1.2 * 2) / 2))
+        let lineHeight = ceil(type.ascender - type.descender + type.leading)
+        let entries = items.map { item -> Row in
+            let art = IslandWingArt(item, prefs: prefs, readings: model.readings, history: model.history)
+            let hasValue = reserving ? !item.iconOnly : art.value != nil
+            let alone = !paired && !hasValue
+            let limit = stack && hasValue ? max(1, available - lineHeight - markGap) : available
+            var labelFont: NSFont?
+            let size: CGSize
+            // A missing runtime can temporarily replace hidden text with a power mark.
+            // Reserve the configured reading so that change never moves a hit target.
+            let hidden = reserving && !item.iconOnly && item.resolvedMark(in: prefs) == .hidden
+            switch hidden ? IslandWingArt.Graphic.hidden : art.graphic {
+            case .hidden:
+                size = .zero
+            case .symbol:
+                let base: CGFloat = alone ? 15 : paired || stack ? 9 : 10
+                let points = appearance.markSize(base, maxSize: limit)
+                size = CGSize(width: ceil(points * 1.4), height: points)
+            case .text(let label):
+                let points = appearance.markSize(paired ? 8 : 9.5, maxSize: limit / 1.2)
+                let face = NSFont.systemFont(ofSize: points, weight: appearance.fontWeight)
+                labelFont = face
+                size = CGSize(width: measured(label, font: face), height: limit)
+            case .drawing(let image):
+                let base: CGFloat = paired ? 12 : alone ? 20 : 18
+                let points = appearance.markSize(base, maxSize: limit)
+                size = CGSize(width: ceil(points * image.size.width / image.size.height), height: points)
+            }
+            let fit = item.followsSpeed && prefs.islandSizing.networkWidth == .fitted
+            let value = reserving && hasValue && !fit ? item.reservation(font: type)
+                : (art.value.map { measured($0, font: type) } ?? 0)
+            return Row(item: item, art: art, mark: size, labelFont: labelFont, valueWidth: value)
+        }
+        let marks = entries.map(\.mark.width).max() ?? 0
+        let values = entries.map(\.valueWidth).max() ?? 0
+        rows = entries
+        stacked = stack
+        font = type
+        lineGap = spacing
+        let markHeight = entries.map(\.mark.height).max() ?? 0
+        rowHeight = paired ? min(available, max(lineHeight, markHeight)) : available
+        gap = marks > 0 && values > 0 ? markGap : 0
+        markWidth = marks
+        valueWidth = values
+        width = stack ? max(marks, values) : marks + gap + values
+    }
+}
+
+extension IslandGeometry {
+    @MainActor func sizingReadings(_ model: AppModel, left: [IslandContent], right: [IslandContent]) -> Self {
+        let sizing = model.prefs.islandSizing
+        func desired(_ items: [IslandContent], target: Int?) -> CGFloat {
+            guard !items.isEmpty else { return 0 }
+            let column = IslandColumn(items, model: model, plan: self, reserving: true)
+            let padding = CGFloat(sizing.padding) * 2
+            let baseline: CGFloat = items.count > 1 ? 70 : notched ? 32 : 55
+            let appearance = model.prefs.islandAppearance
+            // Single compact readings historically fit the standard width by scaling.
+            // Keep that width for automatic type, including when only alignment changes.
+            let compactSingle = items.count == 1 && items[0].unit == .compact &&
+                appearance.pointSize == nil && appearance.iconSize == nil &&
+                sizing.padding == 4 && sizing.markGap == 3
+            let measuredWidth = max(24, column.width + padding)
+            let minimum = compactSingle && column.width * 0.8 <= baseline - padding
+                ? min(baseline, measuredWidth) : measuredWidth
+            if let target { return max(CGFloat(target), minimum) }
+            if sizing.networkWidth == .fitted && items.contains(where: \.followsSpeed) { return minimum }
+            return max(baseline, minimum)
+        }
+        return fittingWings(left: desired(left, target: sizing.leftWidth),
+                            right: desired(right, target: sizing.rightWidth), equalWidth: sizing.equalWidth)
+    }
 }
 
 /// The drawing window stays passive. Only the live, interactive rows have
@@ -35,96 +184,65 @@ struct IslandWings: View {
     }
 
     private func side(_ items: [IslandContent], width: CGFloat) -> some View {
+        let appearance = model.prefs.islandAppearance
+        let column = IslandColumn(items, model: model, plan: geometry, reserving: false)
+        let available = width - min(width / 2, 2 * CGFloat(model.prefs.islandSizing.padding))
+        let scale = min(1, available / max(1, column.width))
+        return VStack(alignment: appearance.horizontalAlignment, spacing: column.lineGap) {
+            ForEach(column.rows.indices, id: \.self) { index in
+                reading(column.rows[index], in: column)
+                    .frame(width: column.width, height: column.rowHeight, alignment: appearance.swiftAlignment)
+                    .scaleEffect(scale)
+                    .frame(width: column.width * scale)
+            }
+        }
+        .frame(width: available, alignment: items.count == 1 && items[0].iconOnly ? .center : appearance.swiftAlignment)
+        .frame(width: width, height: geometry.compact.height)
+        .clipped()
+    }
+
+    private func reading(_ row: IslandColumn.Row, in column: IslandColumn) -> some View {
         Group {
-            if items.count >= 2 {
-                VStack(alignment: .leading, spacing: geometry.compact.height >= 30 ? 2 : 0) {
-                    reading(items[0], width: width, paired: true)
-                    reading(items[1], width: width, paired: true)
-                }
-                .padding(.horizontal, 4)
-            } else if let item = items.first {
-                reading(item, width: width, paired: false)
-            } else {
-                Color.clear
-            }
-        }
-        .frame(width: width).clipped()
-    }
-
-    private func reading(_ item: IslandContent, width: CGFloat, paired: Bool) -> some View {
-        let art = IslandWingArt(item, prefs: model.prefs, readings: model.readings, history: model.history)
-        let minimum: CGFloat = item.unit == .full ? 0.5 : (paired || width > 32 ? 0.85 : 0.57)
-        return Group {
-            if let value = art.value {
-                if paired {
-                    HStack(spacing: 3) {
-                        mark(art.graphic, in: .row)
-                        number(value, size: 10)
-                            .frame(minWidth: 28, alignment: .trailing)
+            if let value = row.art.value {
+                let number = Text(value).font(Font(column.font)).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .frame(width: column.valueWidth, alignment: .trailing)
+                if column.stacked {
+                    VStack(spacing: column.gap) {
+                        mark(row)
+                        number
                     }
-                    .frame(height: 12)
-                } else if geometry.notched {
-                    stacked(art.graphic, value: value, width: width)
                 } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 3) {
-                            mark(art.graphic, in: .horizontal)
-                            number(value, size: 11)
-                        }
-                        .padding(.horizontal, 3).fixedSize()
-                        stacked(art.graphic, value: value, width: width)
-                    }.frame(width: width)
+                    HStack(spacing: column.gap) {
+                        mark(row).frame(width: column.markWidth)
+                        number
+                    }
                 }
             } else {
-                mark(art.graphic, in: paired ? .row : .standalone)
-                    .frame(height: paired ? 12 : 20)
+                mark(row)
             }
         }
-        .minimumScaleFactor(minimum)
-        .foregroundStyle(item.plugin.tint)
+        .foregroundStyle(row.item.plugin.tint)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(art.accessibilityLabel)
-        .accessibilityValue(art.accessibilityValue)
+        .accessibilityLabel(row.art.accessibilityLabel)
+        .accessibilityValue(row.art.accessibilityValue)
     }
 
-    private func number(_ value: String, size: CGFloat) -> some View {
-        Text(value)
-            .font(.system(size: size, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white).monospacedDigit().lineLimit(1)
-    }
-
-    private func stacked(_ graphic: IslandWingArt.Graphic, value: String, width: CGFloat) -> some View {
-        VStack(spacing: 1) {
-            mark(graphic, in: .stacked)
-            number(value, size: 9.5)
-        }
-        .padding(.horizontal, 2).frame(width: width)
-    }
-
-    private enum MarkLayout { case row, horizontal, stacked, standalone }
-
-    @ViewBuilder private func mark(_ graphic: IslandWingArt.Graphic, in layout: MarkLayout) -> some View {
-        switch graphic {
-        case .symbol(let name):
-            let points: CGFloat = layout == .standalone ? 15 : layout == .horizontal ? 10 : 9
-            Image(systemName: name)
-                .font(.system(size: points, weight: layout == .horizontal ? .medium : .semibold))
-                .frame(width: layout == .row ? 13 : nil, height: layout == .stacked ? 11 : nil)
-        case .text(let text):
-            Text(text).font(.system(size: layout == .row ? 8 : 9.5, weight: .semibold))
-                .lineLimit(1).fixedSize()
-        case .drawing(let image):
-            let size: CGFloat = switch layout {
-            case .row: 12
-            case .horizontal: 18
-            case .stacked: min(18, geometry.compact.height - 14)
-            case .standalone: 20
+    private func mark(_ row: IslandColumn.Row) -> some View {
+        Group {
+            switch row.art.graphic {
+            case .symbol(let name):
+                Image(systemName: name).resizable().scaledToFit()
+                    .font(Font(model.prefs.islandAppearance.readingFont(10)))
+            case .text(let text):
+                Text(text).font(row.labelFont.map { Font($0) }).lineLimit(1).minimumScaleFactor(0.5)
+            case .drawing(let image):
+                Image(nsImage: image).renderingMode(.template).resizable().interpolation(.high).scaledToFit()
+            case .hidden:
+                EmptyView()
             }
-            Image(nsImage: image).renderingMode(.template).resizable().interpolation(.high)
-                .frame(width: size * image.size.width / image.size.height, height: size)
-        case .hidden:
-            EmptyView()
         }
+        .frame(width: row.mark.width, height: row.mark.height)
     }
 }
 

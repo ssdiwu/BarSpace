@@ -58,11 +58,21 @@ struct MenuSettings: View {
 /// Anchor the preview's popover to the chosen visual column in this window.
 @MainActor final class PreviewReference {
     weak var view: NSView?
+
+    func contains(_ point: CGPoint) -> Bool {
+        guard let view, let window = view.window, !view.isHiddenOrHasHiddenAncestor else { return false }
+        // AppKit may report the whole unclipped parent as visible, including
+        // the gap between the two columns. Only this marker is a target.
+        let local = view.convert(window.convertPoint(fromScreen: point), from: nil)
+        return view.bounds.contains(local) && view.visibleRect.contains(local)
+    }
+
     func anchor(x: CGFloat, width: CGFloat) -> MenuAnchor? {
         guard let view, let window = view.window, let screen = window.screen else { return nil }
         let frame = window.convertToScreen(view.convert(view.bounds, to: nil))
         return MenuAnchor(screen: screen, column: CGRect(x: frame.minX + x, y: frame.minY,
-                                                          width: width, height: frame.height))
+                                                          width: width, height: frame.height),
+                          currentPreview: self)
     }
 }
 struct PreviewMarker: NSViewRepresentable {
@@ -255,7 +265,7 @@ private struct MenuOrder: View {
             }
             Divider()
             SettingLine(L10n.text("Settings.menu.markGap")) {
-                Slider(value: double(\.markGap), in: 0...6, step: 1).frame(maxWidth: 252)
+                Slider(value: double(\.markGap), in: 0...8, step: 1).frame(maxWidth: 252)
                     .accessibilityLabel(L10n.text("Settings.menu.markGap"))
                 Text(L10n.format("Settings.points", prefs.markGap)).monospacedDigit().frame(width: 57, alignment: .trailing)
             }
@@ -270,6 +280,7 @@ private struct MenuOrder: View {
                     .controlSize(.small).disabled(prefs.extraWidth == 0)
             }
         }.disabled(minimumOnly)
+        ReadingAppearanceSettings(model: model, island: false)
         SettingSection(L10n.text("Settings.menu.tools")) {
             ForEach(PluginCatalog.all.filter { $0.kind == .action && $0.entry(at: .menu) != nil }) { item in
                 SwitchLine(L10n.format("Shelf.menu", item.title), value: model.shown(item.id, .menu))

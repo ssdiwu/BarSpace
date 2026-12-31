@@ -166,9 +166,14 @@ struct ConfigurationTests {
         p.markGap = -1
         p.normalize()
         #expect(p.markGap == 0)
+        for n in 0...8 {
+            p.markGap = n
+            p.normalize()
+            #expect(p.markGap == n)
+        }
         p.markGap = 75
         p.normalize()
-        #expect(p.markGap == 6)
+        #expect(p.markGap == 8)
         for (bytes, result) in [(0.0,"0B"),(999,"999B"),(1000,"1K"),(999_000,"999K"),
                                 (999_999,"1M"),(1_000_000,"1M"),(1_300_000,"1.3M"),(1_000_000_000,"1G")] {
             #expect(Format.bytes(bytes, compact: true, rate: true) == result)

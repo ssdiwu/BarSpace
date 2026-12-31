@@ -1,5 +1,9 @@
 # 源码预览的验证范围
 
+## 0.1.6 (7) 每日版 · 全局 29
+
+[公共下拉控件](../Verification/NativeTests/CenteredPickerTests.swift)与[字体及宽度控件](../Verification/NativeTests/ReadingSettingsTests.swift)验证布局、选择、重置和双语。用[菜单栏着墨边界](../Verification/NativeTests/MenuAppearanceTests.swift)比较单图标左右留白。[灵动岛宽度](../Verification/NativeTests/IslandSizingTests.swift)和[宿主点击](../Verification/NativeTests/IslandClickTests.swift)覆盖详情共存、宽度变化、重复点击及中央固定。[偏好](../Modules/Tests/BarSpaceTests/AppearanceTests.swift)和[温度](../Verification/NativeTests/ThermalPanelTests.swift)复查升级与电池插件。离屏检查不包含系统分配给相邻应用的间距、真实跨应用输入、真人读屏或实际升级安装。
+
 ## 0.1.6 (6) 每日版 · 全局 28
 
 按[验收清单](../spec/ACCEPTANCE.md)核对 I1f–I1h 和 S1a–S1c。[行点击](../Verification/NativeTests/IslandClickTests.swift)覆盖默认高亮、点击、避让模式、行边界和窗口撤销。[设置](../Verification/NativeTests/IslandSettingsTests.swift)覆盖三页切换、勾选、排序、双倍预览与独立保存。[温度](../Modules/Tests/BarSpaceTests/TemperatureTests.swift)与[CPU 面板](../Verification/NativeTests/ThermalPanelTests.swift)覆盖五种来源、系统热状态、采样窗口、断点、选择保存和停用电池。离屏与合成用例不能确认系统跨窗口投递、不同显示器、实体传感器可用性或读屏体验。

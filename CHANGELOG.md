@@ -1,5 +1,16 @@
 # BarSpace · 栏间
 
+## 0.1.6 (7) Daily · 每日版 · 29
+
+- **Font & Display** is available separately for the menu bar and [Dynamic Island](doc/GETTING_STARTED.md#compact). Fit the island to its contents, link the two widths or set each side separately.
+- Pop-up buttons center their selected text. Stacked rows share column positions even when only one side needs units.
+- Opening details keeps the collapsed island visible. Click another reading to switch or the same row to dismiss. Hover expansion pauses until the panel closes.
+- [CPU](doc/GETTING_STARTED.md#cpu) offers three CPU readings and the AirPort temperature. Battery temperature stays in Battery. Existing CPU panels set to Battery return to the CPU sensor average.
+- **字体与显示**可在菜单栏和[灵动岛](doc/GETTING_STARTED-zh.md#compact)分别设置。灵动岛可按内容收紧、左右等宽或分开调节。
+- 下拉选择框内的文字居中。上下合排中只有一侧需要单位时，两组的同名列仍对齐。
+- 打开详情时保留收起的灵动岛。点另一行可切换详情，再点同一行关闭。关闭详情后恢复中央悬停展开。
+- [CPU 详情](doc/GETTING_STARTED-zh.md#cpu)保留三种 CPU 读数及 AirPort 附近温度。电池温度在电池详情查看。旧版在 CPU 中选过电池温度的用户，升级后恢复为 CPU 测点均温。
+
 ## 0.1.6 (6) Daily · 每日版 · 28
 
 - **Dynamic Island** uses the same Display & Order, Stacked Pairs and Item Style editors as the menu bar. Preview at 1× or 2×, hide individual rows, reorder them or swap sides.

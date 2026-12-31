@@ -369,9 +369,8 @@ struct WeChatSettings: View {
         }
         SettingSection(L10n.text("Settings.wechat.copies"), note: L10n.format("Settings.wechat.copiesNote", L10n.text("App.name"))) {
             SettingLine(L10n.text("Settings.wechat.retention")) {
-                Picker(L10n.text("Settings.wechat.retention"), selection: model.binding(\.retention)) {
-                    ForEach(Retention.allCases) { item in Text(item.title).tag(item) }
-                }.labelsHidden().frame(width: 122)
+                CenteredPicker(L10n.text("Settings.wechat.retention"), selection: model.binding(\.retention),
+                               options: Retention.allCases) { $0.title }.frame(width: 122)
             }
             Divider()
             SettingLine(L10n.text("Settings.wechat.storage")) {

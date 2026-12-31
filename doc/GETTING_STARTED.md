@@ -12,12 +12,16 @@
 
 **No window appeared?** BarSpace starts in the menu bar. Open **栏间** again from Applications to bring up Settings. You can also right-click a reading and choose **Settings**.
 
-**[Daily 0.1.6 (6) · build 28](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.28)** adds clickable island readings and a choice of temperature sources in CPU details. Stable 0.1.6 (build 23) offers one reading per side, shared opacity down to 30% and no separate frost control. The island, CPU temperature, Dock and background settings below apply to Daily.
+**[Daily 0.1.6 (7) · build 29](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.29)** lets you adjust the type and width on each surface separately. Stable 0.1.6 (build 23) offers one reading per side, shared opacity down to 30% and no separate frost control. The island, CPU temperature, Dock and background settings below apply to Daily. If you manually return to Daily 28 and save settings, it caps menu bar label spacing of 7 or 8 pt at 6 pt.
 
 <a id="compact"></a>
 ## Island readings and the Settings window
 
 Open **Settings → Dynamic Island**. Switch the preview between 1× and 2× or click a reading for details. The three editors work like the menu bar settings.
+
+**Adjust the type.** Open **Display & Order → Font & Display** in Menu Bar or Dynamic Island. Each keeps its own typeface, weight, size, digit spacing, icon size, row spacing and alignment. Text sizes run from 8 to 12 pt in half-point steps. Two-row layouts may shrink text and icons to fit. The reset arrows restore automatic sizing. The preview zoom only changes the preview.
+
+**Adjust the wings.** In **Display & Order → Island Width**, turn off **Equal widths** to set each side separately. The island keeps enough space for the content. Adjust the spacing and padding, or use **Narrowest** to fit the current style. Choose **Reserve Three Digits** to keep network rates steady. The preview includes a sample camera gap. On screen the island follows the physical notch.
 
 - **Display & Order** lets you show or hide rows, reorder them and swap sides. Hiding a row preserves its style and expanded card. Use + for a second row. Either side can be empty.
 - **Stacked Pairs** lets you choose the item, mark, reading and units for each row. Try upload speed above CPU usage on the left. Use − to remove a row.
@@ -25,7 +29,7 @@ Open **Settings → Dynamic Island**. Switch the preview between 1× and 2× or 
 
 The first two rows from older versions stay in use. A saved third row moves with its side when you swap sides and is cleared when you remove a reading from that side.
 
-By default, the readings stay visible as you approach. The row under the pointer highlights slightly. Click it to open its details. Hover over the center to expand the island or click the center to pin it.
+By default, the readings stay visible when you open details from the menu bar or the island. Click another row to switch, or click the same row again to close the panel. While details are open, hovering over the center pauses. Click the center to dismiss details and pin the island.
 
 **Need to reach a menu behind the readings?** Turn on **Settings → Dynamic Island → Display & Order → Interaction → Yield to Menu Bar**. This is off by default. When enabled, the side readings hide as you approach and clicks pass through to the menu underneath. The center still works the same way.
 
@@ -127,9 +131,9 @@ Click a CPU reading. Choose a source below the temperature at the top right of t
 
 - **CPU sensor average** is the default. It averages the available CPU sensors at the current sample. Choose the **hottest CPU sensor** for the highest current reading.
 - The **30-second CPU average** uses only valid samples from the past 30 seconds. It starts with the samples available and never counts missing values as zero.
-- The **AirPort (Wi-Fi) sensor** measures temperature near the wireless module. It cannot tell you the case temperature or diagnose a fault. **Battery temperature** requires battery monitoring. Disabling the Battery plugin stops that sampling.
+- The **AirPort (Wi-Fi) sensor** measures temperature near the wireless module. It cannot tell you the case temperature or diagnose a fault. Find battery temperature in Battery details. If you previously selected Battery for the CPU panel, it returns to the CPU sensor average and keeps your graph choice.
 
-The 60-second graph starts with CPU usage. Switch to temperature to see the selected source in °C, with gaps for missing data. BarSpace remembers the source and graph choices. Switching graphs affects only this panel. Wi-Fi and battery temperatures never replace CPU readings in the menu bar or island.
+The 60-second graph starts with CPU usage. Switch to temperature to see the selected source in °C, with gaps for missing data. BarSpace remembers the source and graph choices. Switching graphs affects only this panel. The AirPort sensor never replaces CPU readings in the menu bar or island.
 
 <a id="network-usage"></a>
 ## Check network usage

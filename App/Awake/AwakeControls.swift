@@ -97,11 +97,10 @@ struct AwakeControls: View {
             HStack {
                 Label(L10n.text("Awake.duration"), systemImage: "timer").font(.system(size: 12.5))
                 Spacer(minLength: 4)
-                Picker(L10n.text("Awake.duration"), selection: choice) {
-                    ForEach(AwakeMode.presets, id: \.self) { m in Text(AwakeMode.duration(m)).tag(m) }
-                    Divider()
-                    Text(L10n.text("Awake.custom")).tag(-1)
-                }.labelsHidden().frame(width: 156)
+                CenteredPicker(L10n.text("Awake.duration"), selection: choice,
+                               options: AwakeMode.presets + [-1], dividerBefore: AwakeMode.presets.count) {
+                    $0 == -1 ? L10n.text("Awake.custom") : AwakeMode.duration($0)
+                }.frame(width: 156)
             }
             if choice.wrappedValue == -1 {
                 HStack(spacing: 6) {

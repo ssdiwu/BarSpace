@@ -4,23 +4,32 @@ import BarSpaceCore
 struct IslandPreview: View {
     let model: AppModel
     @Binding var zoom: Double
-    @State private var activeColumn: PreviewReference?
+    @State private var activeSlot: IslandSlot?
+    @State private var leftMarker = PreviewReference()
+    @State private var rightMarker = PreviewReference()
 
     static func geometry(for model: AppModel, fitting width: CGFloat? = nil) -> IslandGeometry {
-        // At 2× in a narrow window only shorten the empty camera gap. The
-        // readings, rounded corners and button bounds still scale together.
-        var camera: CGFloat = 176
-        if model.islandHasNotch, let width {
-            let natural = geometry(for: model)
-            let fixed = natural.compactSurface.width - natural.exclusion.width
-            camera = min(camera, max(50, floor(width - fixed)))
-        }
-        return IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1200, height: 800),
-            topInset: model.islandHasNotch ? 32 : 0,
+        let left = model.prefs.islandReadings(\.leftReadings)
+        let right = model.prefs.islandReadings(\.rightReadings)
+        let plan = display(notched: model.islandHasNotch, camera: 176)
+            .sizingReadings(model, left: left, right: right)
+        return fit(plan, to: width)
+    }
+
+    private static func display(notched: Bool, camera: CGFloat) -> IslandGeometry {
+        IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1200, height: 800),
+            topInset: notched ? 32 : 0,
             leading: CGRect(x: 0, y: 768, width: 600 - camera / 2, height: 32),
             trailing: CGRect(x: 600 + camera / 2, y: 768, width: 600 - camera / 2, height: 32),
-            leftCount: model.prefs.islandReadings(\.leftReadings).count,
-            rightCount: model.prefs.islandReadings(\.rightReadings).count, showMetrics: true)
+            leftCount: 0, rightCount: 0, showMetrics: true)
+    }
+
+    // At 2× only shorten the empty camera gap. Reuse the measured columns.
+    private static func fit(_ plan: IslandGeometry, to width: CGFloat?) -> IslandGeometry {
+        guard plan.notched, let width, width < plan.compactSurface.width else { return plan }
+        let fixed = plan.compactSurface.width - plan.exclusion.width
+        return display(notched: true, camera: max(50, floor(width - fixed)))
+            .fittingWings(left: plan.left, right: plan.right, equalWidth: false)
     }
 
     var body: some View {
@@ -32,7 +41,7 @@ struct IslandPreview: View {
         let height = surface.height * zoom
         VStack(spacing: 0) {
             GeometryReader { proxy in
-                let fitted = Self.geometry(for: model, fitting: proxy.size.width / zoom)
+                let fitted = Self.fit(plan, to: proxy.size.width / zoom)
                 let fittedSurface = emptyNotch ? fitted.trigger : fitted.compactSurface
                 let width = fittedSurface.width * zoom
                 // Centre the camera if there is room. Never scroll into a
@@ -55,16 +64,20 @@ struct IslandPreview: View {
                     .overlay {
                         HStack(spacing: 0) {
                             if !left.isEmpty {
-                                IslandPreviewColumn(model: model, items: left, width: plan.left * zoom,
-                                                    height: height, activeColumn: $activeColumn)
+                                IslandPreviewColumn(model: model, side: .left, marker: leftMarker,
+                                                    other: right.isEmpty ? nil : rightMarker,
+                                                    items: left, width: fitted.left * zoom,
+                                                    height: height, activeSlot: $activeSlot)
                             }
                             Spacer(minLength: 0)
                             if !right.isEmpty {
-                                IslandPreviewColumn(model: model, items: right, width: plan.right * zoom,
-                                                    height: height, activeColumn: $activeColumn)
+                                IslandPreviewColumn(model: model, side: .right, marker: rightMarker,
+                                                    other: left.isEmpty ? nil : leftMarker,
+                                                    items: right, width: fitted.right * zoom,
+                                                    height: height, activeSlot: $activeSlot)
                             }
                         }
-                        .padding(.horizontal, plan.compactReach * zoom)
+                        .padding(.horizontal, fitted.compactReach * zoom)
                     }
                     .offset(x: shift)
                     .frame(minWidth: proxy.size.width, alignment: .top)
@@ -84,7 +97,7 @@ struct IslandPreview: View {
         }
         .settingsPreviewBackground()
         .onChange(of: model.panel) { _, route in
-            if route == nil { activeColumn = nil }
+            if route == nil { activeSlot = nil }
         }
     }
 }
@@ -93,11 +106,13 @@ struct IslandPreview: View {
 /// same plugin, even with different fields and different column widths.
 private struct IslandPreviewColumn: View {
     let model: AppModel
+    let side: IslandSide
+    let marker: PreviewReference
+    let other: PreviewReference?
     let items: [IslandContent]
     let width: CGFloat
     let height: CGFloat
-    @Binding var activeColumn: PreviewReference?
-    @State private var marker = PreviewReference()
+    @Binding var activeSlot: IslandSlot?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -106,8 +121,11 @@ private struct IslandPreviewColumn: View {
                 let art = IslandWingArt(item, prefs: model.prefs, readings: model.readings, history: model.history)
                 Button {
                     let route = PanelRoute.detail(item.plugin)
-                    if let origin = marker.anchor(x: 0, width: width) {
-                        activeColumn = marker
+                    if var origin = marker.anchor(x: 0, width: width) {
+                        let slot = IslandSlot(side: side, index: index)
+                        activeSlot = slot
+                        origin.previewSlot = slot
+                        origin.otherPreview = other
                         model.actions?.showPreview(route, from: origin)
                     } else { model.reveal(route) }
                 } label: {
@@ -124,10 +142,12 @@ private struct IslandPreviewColumn: View {
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
         } action: { _ in
-            guard activeColumn === marker, let route = model.panel,
-                  items.contains(where: { $0.plugin == route.plugin }) else { return }
+            guard let slot = activeSlot, slot.side == side, items.indices.contains(slot.index),
+                  let route = model.panel, items[slot.index].plugin == route.plugin else { return }
             DispatchQueue.main.async {
-                guard activeColumn === marker, let anchor = marker.anchor(x: 0, width: width) else { return }
+                guard activeSlot == slot, var anchor = marker.anchor(x: 0, width: width) else { return }
+                anchor.previewSlot = slot
+                anchor.otherPreview = other
                 model.actions?.movePreview(route, to: anchor)
             }
         }

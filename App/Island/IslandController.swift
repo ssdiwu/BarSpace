@@ -396,13 +396,30 @@ final class IslandTrackingView: NSView {
     private var targetFrame: CGRect?
     private var wings: IslandPanel?
     private var wingTargets: [IslandPanel] = []
+    private(set) var pressedWingRow: IslandSlot?
+    var wingColumnsChanged: ((CGRect, CGRect) -> Void)?
+    var detailPresented = false {
+        didSet { if detailPresented && !oldValue { collapse() } }
+    }
+    var hoverEnabled: Bool { !detailPresented && model.prefs.island.hover }
+
+    func containsWing(at point: CGPoint) -> Bool {
+        wingTargets.contains { !$0.ignoresMouseEvents && $0.frame.contains(point) }
+    }
+
     private var lastWings: IslandGeometry?
+    private var lastRates: [String] = []
     private var previousLeft: [IslandContent] = []
     private var previousRight: [IslandContent] = []
     private var display: NSScreen?
     private var waitingForMenu = false
     private var presentationObservation: NSKeyValueObservation?
     var anchor: MenuAnchor? {
+        #if BARSPACE_NATIVE_TESTS
+        if model.testing, !suppressed, let plan = state.geometry, let screen = NSScreen.screens.first {
+            return MenuAnchor(screen: screen, column: state.wingAnchor ?? plan.anchor)
+        }
+        #endif
         guard !suppressed, model.prefs.island.enabled, panel?.isVisible == true,
               let screen = display, let plan = state.geometry, screen.frame == plan.screen,
               NSScreen.screens.contains(screen) else { return nil }
@@ -493,6 +510,7 @@ final class IslandTrackingView: NSView {
             leading: screen.auxiliaryTopLeftArea, trailing: screen.auxiliaryTopRightArea,
             leftCount: left.count, rightCount: right.count, showMetrics: !model.prefs.islandItems.isEmpty,
             menuBarBottom: screen.visibleFrame.maxY)
+            .sizingReadings(model, left: left, right: right)
         if model.islandHasNotch != plan.notched { model.islandHasNotch = plan.notched }
         guard plan.notched || settings.allowWithoutNotch else {
             setStatus(L10n.text("UI.island.noNotch"))
@@ -510,6 +528,7 @@ final class IslandTrackingView: NSView {
         }
         if state.left != left { state.left = left }
         if state.right != right { state.right = right }
+        lastRates = fittedRates()
         if state.geometry != plan {
             if screenshotTask != nil || state.phase == .screenshot { collapse() }
             state.geometry = plan
@@ -541,7 +560,7 @@ final class IslandTrackingView: NSView {
         let content = IslandTrackingView(rootView: IslandView(model: model, state: state))
         content.movement = { [weak self] entered in self?.moved(entered) }
         content.offerShelf = { [weak self] in
-            guard let self, !self.suppressed,
+            guard let self, !self.suppressed, !self.detailPresented,
                   self.model.prefs.action(.shelf, at: .islandDrop) == .acceptFiles else { return false }
             self.delayed?.cancel()
             self.removeNotice?.cancel()
@@ -597,12 +616,12 @@ final class IslandTrackingView: NSView {
         wasMouseInside = entered
         if !entered { suppressUntilExit = false }
         delayed?.cancel()
-        if entered && model.prefs.island.hover && !suppressUntilExit && state.phase == .resting {
+        if entered && hoverEnabled && !suppressUntilExit && state.phase == .resting {
             delayed = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(220))
                 guard !Task.isCancelled, let self, self.wasMouseInside,
                       self.interactionFrame?.contains(NSEvent.mouseLocation) == true,
-                      self.state.phase == .resting, self.model.prefs.island.hover else { return }
+                      self.state.phase == .resting, self.hoverEnabled else { return }
                 self.setPhase(.open)
             }
         } else if !entered && state.phase == .open {
@@ -616,14 +635,18 @@ final class IslandTrackingView: NSView {
     }
 
     @discardableResult func openPinned() -> Bool {
+        guard !detailPresented else { return false }
         layout()
         guard panel?.isVisible == true, !suppressed else { return false }
         setPhase(.pinned)
         return true
     }
     private func togglePin() {
+        // Shelf detail intentionally survives ordinary outside clicks for file drops.
+        if detailPresented { model.actions?.hidePanel() }
+        guard !detailPresented, panel?.isVisible == true else { return }
         if state.phase == .pinned {
-            if model.prefs.island.hover && interactionFrame?.contains(NSEvent.mouseLocation) == true {
+            if hoverEnabled && interactionFrame?.contains(NSEvent.mouseLocation) == true {
                 setPhase(.open)
             } else { collapse() }
         } else { _ = openPinned() }
@@ -659,7 +682,7 @@ final class IslandTrackingView: NSView {
     }
 
     private func canPresent(_ id: UUID, from origin: ScreenshotOrigin) -> Bool {
-        guard !suppressed, panel?.isVisible == true, !model.updates.preparing,
+        guard !suppressed, !detailPresented, panel?.isVisible == true, !model.updates.preparing,
               model.prefs.island.enabled, model.prefs.action(.shelf, at: .island) == .shelf,
               !state.dropActive, state.phase == .resting || state.phase == .screenshot,
               let display, origin.matches(display), NSScreen.screens.contains(display) else { return false }
@@ -708,7 +731,7 @@ final class IslandTrackingView: NSView {
     }
 
     func present(_ event: IslandNotice) {
-        guard !suppressed, state.acceptsNotice, event.allowed(in: model.prefs),
+        guard !suppressed, !detailPresented, state.acceptsNotice, event.allowed(in: model.prefs),
               panel?.isVisible == true else { return }
         setPhase(.notice(event))
         removeNotice = Task { [weak self] in
@@ -808,12 +831,28 @@ final class IslandTrackingView: NSView {
         }
     }
 
+    private func fittedRates() -> [String] {
+        guard model.prefs.islandSizing.networkWidth == .fitted else { return [] }
+        return (state.left + state.right).compactMap { item in
+            guard item.followsSpeed else { return nil }
+            return model.readings.string(item.field, mode: item.unit == .compact ? .compact : .full)
+        }
+    }
+
     /// Prepare without ordering windows or sampling the pointer in interactive mode.
     func prepareWings(at cursor: @autoclosure () -> CGPoint) -> [NSPanel] {
-        guard let region = state.geometry, !suppressed, !state.dropActive, state.phase == .resting,
+        guard var region = state.geometry, !suppressed, !state.dropActive, state.phase == .resting,
               model.prefs.island.enabled, !state.left.isEmpty || !state.right.isEmpty else {
             hideWings()
             return []
+        }
+        // Reuse the display plan. Sampling must not query the frontmost app,
+        // change the centre panel, or interrupt an expanded island or notice.
+        let rates = fittedRates()
+        if rates != lastRates {
+            lastRates = rates
+            region = region.sizingReadings(model, left: state.left, right: state.right)
+            if state.geometry != region { state.geometry = region }
         }
         let avoids = model.prefs.islandAvoidsMenu
         if avoids {
@@ -825,19 +864,34 @@ final class IslandTrackingView: NSView {
         }
         let window = wings ?? wingPanel(frame: region.compactSurface, passive: true)
         wings = window
-        if lastWings != region || previousLeft != state.left || previousRight != state.right ||
-            avoids != wingTargets.isEmpty {
-            retireTargets()
-            let v = NSHostingView(rootView: IslandWings(model: model, left: state.left, right: state.right,
-                                                       geometry: region, hasNativeButtons: !avoids))
-            v.sizingOptions = []
-            window.contentView = v
+        let rebuild = previousLeft != state.left || previousRight != state.right ||
+            lastWings?.trigger != region.trigger || avoids != wingTargets.isEmpty
+        if rebuild || lastWings != region {
+            let view = IslandWings(model: model, left: state.left, right: state.right,
+                                   geometry: region, hasNativeButtons: !avoids)
+            if let host = window.contentView as? NSHostingView<IslandWings> {
+                host.rootView = view
+            } else {
+                let host = NSHostingView(rootView: view)
+                host.sizingOptions = []
+                window.contentView = host
+            }
             window.setFrame(region.compactSurface, display: true)
+            if rebuild { retireTargets() }
             if !avoids {
-                addTargets(state.left, column: CGRect(x: region.compact.minX, y: region.compact.minY,
-                           width: region.left, height: region.compact.height), key: \.leftReadings)
-                addTargets(state.right, column: CGRect(x: region.trigger.maxX, y: region.compact.minY,
-                           width: region.right, height: region.compact.height), key: \.rightReadings)
+                let left = CGRect(x: region.compact.minX, y: region.compact.minY,
+                                  width: region.left, height: region.compact.height)
+                let right = CGRect(x: region.trigger.maxX, y: region.compact.minY,
+                                   width: region.right, height: region.compact.height)
+                if rebuild {
+                    addTargets(state.left, column: left, key: \.leftReadings)
+                    addTargets(state.right, column: right, key: \.rightReadings)
+                } else {
+                    // A rate changed width. Preserve the hovered/pressed native row.
+                    if !state.left.isEmpty { wingTargets.first?.setFrame(left, display: true) }
+                    if !state.right.isEmpty { wingTargets.last?.setFrame(right, display: true) }
+                }
+                if detailPresented { wingColumnsChanged?(left, right) }
             }
             lastWings = region
             previousLeft = state.left
@@ -871,12 +925,16 @@ final class IslandTrackingView: NSView {
         let height = column.height / CGFloat(items.count)
         for (index, item) in items.enumerated() {
             let rect = CGRect(x: 0, y: CGFloat(items.count - 1 - index) * height, width: column.width, height: height)
-            let button = IslandWingButton(frame: rect, model: model, item: item) { [weak self] in
-                guard let self, !self.suppressed, !self.state.dropActive, self.state.phase == .resting,
+            let button = IslandWingButton(frame: rect, model: model, item: item) { [weak self, weak window] in
+                guard let self, let window, !self.suppressed, !self.state.dropActive, self.state.phase == .resting,
                       !self.model.prefs.islandAvoidsMenu, self.model.prefs.islandReadings(key) == items else { return false }
-                self.state.openReading(item.plugin, column: column)
+                // Network readings can resize a window between presses on the same row.
+                self.pressedWingRow = IslandSlot(side: key == \.leftReadings ? .left : .right, index: index)
+                defer { self.pressedWingRow = nil }
+                self.state.openReading(item.plugin, column: window.frame)
                 return true
             }
+            button.autoresizingMask = [.width]
             window.contentView?.addSubview(button)
         }
         wingTargets.append(window)
