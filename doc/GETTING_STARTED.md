@@ -12,19 +12,19 @@
 
 **No window appeared?** BarSpace starts in the menu bar. Open **栏间** again from Applications to bring up Settings. You can also right-click a reading and choose **Settings**.
 
-**[Daily 0.1.6 (7) · build 29](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.29)** lets you adjust the type and width on each surface separately. Stable 0.1.6 (build 23) offers one reading per side, shared opacity down to 30% and no separate frost control. The island, CPU temperature, Dock and background settings below apply to Daily. If you manually return to Daily 28 and save settings, it caps menu bar label spacing of 7 or 8 pt at 6 pt.
+**[Daily 0.1.6 (8) · build 30](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.30)** lets you adjust the type and width on each surface separately. Stable 0.1.6 (build 23) offers one reading per side, shared opacity down to 30% and no separate frost control. The island, CPU temperature, Dock and background settings below apply to Daily. If you manually return to Daily 28 and save settings, it caps menu bar label spacing of 7 or 8 pt at 6 pt.
 
 <a id="compact"></a>
 ## Island readings and the Settings window
 
 Open **Settings → Dynamic Island**. Switch the preview between 1× and 2× or click a reading for details. The three editors work like the menu bar settings.
 
-**Adjust the type.** Open **Display & Order → Font & Display** in Menu Bar or Dynamic Island. Each keeps its own typeface, weight, size, digit spacing, icon size, row spacing and alignment. Text sizes run from 8 to 12 pt in half-point steps. Two-row layouts may shrink text and icons to fit. The reset arrows restore automatic sizing. The preview zoom only changes the preview.
+**Adjust the type.** Open **Display & Order → Font & Display** in Menu Bar or Dynamic Island. Each keeps its own typeface, weight, size, digit spacing, icon size, row spacing and alignment. Text sizes run from 8 to 12 pt in half-point steps. Two-row layouts may shrink text and icons to fit. Use the arrows to restore automatic text and icon sizes, reset individual spacing values or fit the menu bar to its contents. The preview zoom only changes the preview.
 
 **Adjust the wings.** In **Display & Order → Island Width**, turn off **Equal widths** to set each side separately. The island keeps enough space for the content. Adjust the spacing and padding, or use **Narrowest** to fit the current style. Choose **Reserve Three Digits** to keep network rates steady. The preview includes a sample camera gap. On screen the island follows the physical notch.
 
 - **Display & Order** lets you show or hide rows, reorder them and swap sides. Hiding a row preserves its style and expanded card. Use + for a second row. Either side can be empty.
-- **Stacked Pairs** lets you choose the item, mark, reading and units for each row. Try upload speed above CPU usage on the left. Use − to remove a row.
+- **Stacked Pairs** lets you choose the item, mark, reading and units for each row. The controls share space evenly unless a longer label needs more room. Try upload speed above CPU usage on the left. Use − to remove a row.
 - **Item Style** lets you edit one position at a time. Try the battery double ring and charge level on the right. Select **Icon Only** to hide the number.
 
 The first two rows from older versions stay in use. A saved third row moves with its side when you swap sides and is cleared when you remove a reading from that side.

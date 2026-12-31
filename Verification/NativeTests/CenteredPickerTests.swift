@@ -51,6 +51,21 @@ import Testing
                 #expect(abs(frame.width - frames[0].width) <= 1)
             }
         }
+        let widths = buttons(host).map { $0.bounds.width }
+        print("Pair widths", widths)
+        try #require(widths.count == 14)
+        let spread = try #require(widths.max()) - #require(widths.min())
+        #expect(spread <= 1)
+        model.change {
+            $0.rightReadings = [.init(.cpu), .init(.memory)]
+        }
+        try await Task.sleep(for: .milliseconds(120))
+        host.layoutSubtreeIfNeeded()
+        let noUnits = buttons(host).map { $0.bounds.width }
+        try #require(noUnits.count == 12)
+        let minimum = try #require(noUnits.min())
+        let maximum = try #require(noUnits.max())
+        #expect(maximum - minimum <= 1 && minimum > widths[0])
         #expect(!window.isVisible)
     }
 
@@ -140,14 +155,98 @@ import Testing
             size: CGSize(width: 544, height: 450))
     }
 
+    @Test func shortMenuSelectionsShareTheNarrowRow() async throws {
+        _ = NSApplication.shared
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        model.change {
+            $0.pairs = [Pair(.cpu, .memory)]
+            $0.lines[.cpu] = LineStyle(id: .cpu)
+            var memory = LineStyle(id: .memory)
+            memory.field = .swap
+            $0.lines[.memory] = memory
+        }
+        let rect = CGRect(x: 0, y: 0, width: 544, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let editor = PairEditor(model: model, draft: .constant(nil))
+        let host = NSHostingView(rootView: editor)
+        host.sizingOptions = []
+        window.contentView = host
+        host.frame = rect
+        try await Task.sleep(for: .milliseconds(110))
+        host.layoutSubtreeIfNeeded()
+        let cells = buttons(host)
+        try #require(cells.count == 7)
+        #expect(cells.filter { $0.title == Mark.icon.title }.count == 2)
+        #expect(cells.contains { $0.title == Field.swap.title })
+        print("Short menu widths", cells.map { $0.bounds.width })
+        for cell in cells { #expect(abs(cell.bounds.width - 100) <= 1) }
+        #expect(!window.isVisible)
+        try await NativeLayoutTests().draw(editor.background(Color(nsColor: .windowBackgroundColor)),
+            as: "MenuShort", size: CGSize(width: 544, height: 300), dark: false)
+    }
+
+    @Test func singleAndDraftUseTheSameColumns() async throws {
+        _ = NSApplication.shared
+        let model = AppModel()
+        try #require(model.testing)
+        defer { model.stop() }
+        model.change {
+            $0.leftReadings = [.init(.network, field: .upload)]
+            $0.rightReadings = []
+            $0.pairs = [Pair(.network, .memory)]
+            $0.lines[.network]?.field = .download
+        }
+        let nav = SettingsNavigation()
+        nav.islandEditor = .individual
+        let rect = CGRect(x: 0, y: 0, width: 638, height: 800)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let single = NSHostingView(rootView: VStack { IslandSettings(model: model, navigation: nav) })
+        single.sizingOptions = []
+        window.contentView = single
+        single.frame = rect
+        try await Task.sleep(for: .milliseconds(110))
+        single.layoutSubtreeIfNeeded()
+        let fields = buttons(single)
+        try #require(fields.count == 4)
+        let first = fields[0].convert(fields[0].bounds, to: single)
+        for button in fields {
+            let frame = button.convert(button.bounds, to: single)
+            #expect(abs(frame.minX - first.minX) <= 1 && abs(frame.maxX - first.maxX) <= 1)
+        }
+        let editor = PairEditor(model: model, draft: .constant(PairDraft(first: .cpu)))
+        let menu = NSHostingView(rootView: editor)
+        menu.sizingOptions = []
+        window.contentView = menu
+        menu.frame = rect
+        try await Task.sleep(for: .milliseconds(110))
+        menu.layoutSubtreeIfNeeded()
+        let controls = buttons(menu)
+        try #require(controls.count == 11)
+        let cells = controls.map { $0.convert($0.bounds, to: menu) }
+        let start = try #require(cells.map(\.minX).min())
+        #expect(cells.filter { abs($0.minX - start) <= 1 }.count == 4)
+        for cell in cells {
+            #expect(abs(cell.width - cells[0].width) <= 1)
+        }
+        #expect(!window.isVisible)
+    }
+
     @Test func longestTitlesFitAtMinimumWidth() {
         let cell = CenteredPickerCell(textCell: "", pullsDown: false)
         cell.controlSize = .small
         for id in PluginID.metrics {
+            let columns = PairColumns(fields: id.manifest.fields, marks: [nil] + IslandContent.marks(id).map(Optional.some))
             let options: [(CGFloat, [String])] = [
                 (PairColumns.item, [id.title]),
-                (PairColumns.mark, IslandContent.marks(id).map { $0.title }),
+                (columns.mark, IslandContent.marks(id).map { $0.title } + [L10n.text("Settings.island.followMenu")]),
                 (141, id.manifest.fields.map { $0.title }),
+                (columns.reading, id.manifest.fields.map { $0.title }),
                 (166, TemperatureSource.allCases.map { $0.title })
             ]
             for (width, titles) in options {

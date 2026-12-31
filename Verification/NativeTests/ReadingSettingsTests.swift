@@ -85,6 +85,87 @@ import Testing
         }
     }
 
+    @Test(arguments: [false, true]) func alignReadingControls(island: Bool) async throws {
+        let model = try sample()
+        defer { model.stop() }
+        model.change {
+            $0.islandSizing.equalWidth = false
+            $0.menuAppearance.lineGap = 3
+            $0.islandAppearance.lineGap = 3
+            $0.extraWidth = 8
+        }
+        let rect = CGRect(x: 0, y: 0, width: 638, height: 1500)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let host = NSHostingView(rootView: VStack {
+            if island {
+                IslandWidthSettings(model: model)
+                ReadingAppearanceSettings(model: model, island: true)
+            } else {
+                MenuOrder(model: model)
+            }
+        }.environment(\.accessibilityEnabled, true))
+        host.sizingOptions = []
+        window.contentView = host
+        func settle() async throws {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(120))
+            host.layoutSubtreeIfNeeded()
+        }
+        func segments(_ view: NSView) -> [NSSegmentedControl] {
+            if let picker = view as? NSSegmentedControl { return [picker] }
+            return view.subviews.flatMap { segments($0) }
+        }
+        func elements() -> [AnyObject] {
+            (host.accessibilityChildren() ?? []).map { $0 as AnyObject }
+        }
+        for width: CGFloat in [480, 638, 790] {
+            window.setContentSize(CGSize(width: width, height: rect.height))
+            host.frame = CGRect(x: 0, y: 0, width: width, height: rect.height)
+            try await settle()
+            let pickers = segments(host).map { $0.convert($0.bounds, to: host) }
+            let sliders = try elements().filter { $0.accessibilityRole?() == .slider }
+                .map { node in try #require(node.accessibilityFrame?()) }
+            print("Panel controls", island, width, pickers, sliders)
+            try #require(pickers.count == 4 && sliders.count == (island ? 7 : 6))
+            for frame in pickers {
+                #expect(abs(frame.minX - pickers[0].minX) <= 1)
+                #expect(abs(frame.maxX - pickers[0].maxX) <= 1)
+                #expect(abs(frame.maxX - (width - 14)) <= 1)
+            }
+            let start = window.convertPoint(toScreen: host.convert(pickers[0].origin, to: nil)).x
+            for frame in sliders {
+                #expect(abs(frame.minX - start) <= 1)
+                #expect(abs(frame.maxX - sliders[0].maxX) <= 1)
+            }
+        }
+        let weight = try #require(segments(host).first { $0.segmentCount == 4 })
+        #expect(weight.segmentDistribution == .fillEqually)
+        #expect(weight.accessibilityLabel() == L10n.text("Settings.reading.weight"))
+        #expect(window.makeFirstResponder(weight))
+        weight.selectedSegment = 3
+        #expect(weight.sendAction(weight.action, to: weight.target))
+        try await settle()
+        #expect((island ? model.prefs.islandAppearance : model.prefs.menuAppearance).weight == .bold)
+        #expect((island ? model.prefs.menuAppearance : model.prefs.islandAppearance).weight != .bold)
+        let reset = L10n.text("Settings.reading.restore") + " · " + L10n.text("Settings.reading.line")
+        let button = try #require(elements().first { $0.accessibilityLabel?() == reset })
+        _ = button.accessibilityPerformPress?()
+        try await settle()
+        let current = island ? model.prefs.islandAppearance : model.prefs.menuAppearance
+        #expect(current.lineGap == (island ? ReadingAppearance.island : ReadingAppearance.menu).lineGap)
+        #expect(current.weight == .bold)
+        #expect((island ? model.prefs.menuAppearance : model.prefs.islandAppearance).lineGap == 3)
+        if !island {
+            let compact = try #require(elements().first { $0.accessibilityLabel?() == L10n.text("Settings.menu.minimum") })
+            _ = compact.accessibilityPerformPress?()
+            try await settle()
+            #expect(model.prefs.extraWidth == 0)
+        }
+        #expect(!window.isVisible)
+    }
+
     @Test func renderSamplesAtThreeWidths() async throws {
         let model = try sample()
         defer { model.stop() }
@@ -109,6 +190,10 @@ import Testing
                 }.padding(12).background(Color(nsColor: .windowBackgroundColor))
                 try await views.draw(face, as: name, size: CGSize(width: width + 24, height: 570), dark: dark)
             }
+            let menu = VStack(spacing: 18) { MenuOrder(model: model) }
+                .padding(12).background(Color(nsColor: .windowBackgroundColor))
+            try await views.draw(menu, as: "MenuOrder" + String(Int(width)),
+                                 size: CGSize(width: width + 24, height: 1280), dark: dark)
             let layout = VStack(spacing: 16) {
                 IslandPreview(model: model, zoom: .constant(1))
                 IslandWidthSettings(model: model)

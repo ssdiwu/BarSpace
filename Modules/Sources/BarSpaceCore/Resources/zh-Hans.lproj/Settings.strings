@@ -112,7 +112,7 @@
 "Settings.menu.previewOpen" = "预览，打开%@";
 "Settings.menu.reserved" = "数字变化时保持列宽";
 "Settings.menu.show" = "在菜单栏显示%@";
-"Settings.menu.spacingNote" = "项目间距控制相邻列，图文间距控制标识和读数。总宽度只影响菜单栏。";
+"Settings.menu.spacingNote" = "项目间距控制相邻列，图文间距控制标识和读数。点总宽度旁的箭头可收至最紧凑。";
 "Settings.menu.tools" = "快捷工具";
 "Settings.menu.totalWidth" = "总宽度";
 "Settings.menu.width" = "菜单栏宽度";
@@ -317,7 +317,7 @@
 "Settings.reading.auto" = "自动";
 "Settings.reading.restore" = "还原";
 "Settings.reading.original" = "还原字体与显示";
-"Settings.reading.note" = "点滑块旁的还原箭头可恢复自动大小。双行空间不足时，字号和图标会自动缩小。";
+"Settings.reading.note" = "箭头可恢复自动字号、自动图标大小或默认行间距。双行空间不足时，字号和图标会自动缩小。";
 "Settings.reading.islandWidth" = "灵动岛宽度";
 "Settings.reading.equal" = "左右等宽";
 "Settings.reading.each" = "每侧宽度";

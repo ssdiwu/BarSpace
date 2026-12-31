@@ -1,5 +1,9 @@
 # 源码预览的验证范围
 
+## 0.1.6 (8) 每日版 · 全局 30
+
+[下拉选择与合排](../Verification/NativeTests/CenteredPickerTests.swift)核对项目、标识、读数和单位的宽度、两组表头、草稿与单项选择。[字体与显示](../Verification/NativeTests/ReadingSettingsTests.swift)在 480、638 和 790 pt 内容宽度下核对两页实际分段按钮与滑块边界、焦点、选中值和逐项还原。使用离屏窗口和合成读数。实体键盘、真人读屏和实际安装仍需日用验证。
+
 ## 0.1.6 (7) 每日版 · 全局 29
 
 [公共下拉控件](../Verification/NativeTests/CenteredPickerTests.swift)与[字体及宽度控件](../Verification/NativeTests/ReadingSettingsTests.swift)验证布局、选择、重置和双语。用[菜单栏着墨边界](../Verification/NativeTests/MenuAppearanceTests.swift)比较单图标左右留白。[灵动岛宽度](../Verification/NativeTests/IslandSizingTests.swift)和[宿主点击](../Verification/NativeTests/IslandClickTests.swift)覆盖详情共存、宽度变化、重复点击及中央固定。[偏好](../Modules/Tests/BarSpaceTests/AppearanceTests.swift)和[温度](../Verification/NativeTests/ThermalPanelTests.swift)复查升级与电池插件。离屏检查不包含系统分配给相邻应用的间距、真实跨应用输入、真人读屏或实际升级安装。

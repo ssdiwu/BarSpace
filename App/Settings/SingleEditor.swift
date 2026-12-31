@@ -67,7 +67,7 @@ struct SingleEditor: View {
             SettingSection {
                 SettingLine(id == .network ? L10n.text("Settings.single.direction") : L10n.text("Settings.single.left")) {
                     CenteredPicker(L10n.text("Settings.mark"), selection: binding(\.mark),
-                                   options: SingleStyle.marks(id)) { $0.title }.frame(width: 184)
+                                   options: SingleStyle.marks(id)) { $0.title }.frame(width: ReadingControls.single)
                 }
                 if id != .network && style.mark != .hidden {
                     Divider()
@@ -75,12 +75,9 @@ struct SingleEditor: View {
                 }
                 if !style.hideText {
                     Divider()
-                    SettingLine(L10n.text("Settings.single.layout")) {
-                        Picker(L10n.text("Settings.single.layout"), selection: binding(\.vertically)) {
-                            Text(L10n.text("Settings.oneRow")).tag(false)
-                            Text(L10n.text("Settings.twoRows")).tag(true)
-                        }.pickerStyle(.segmented).labelsHidden().frame(width: 174)
-                    }
+                    ReadingSegments(title: L10n.text("Settings.single.layout"), selection: binding(\.vertically),
+                                    items: [(false, L10n.text("Settings.oneRow")), (true, L10n.text("Settings.twoRows"))],
+                                    width: ReadingControls.single)
                     Divider()
                     let top = style.vertically ? L10n.text("Settings.top") : L10n.text("Settings.single.first")
                     let bottom = style.vertically ? L10n.text("Settings.bottom") : L10n.text("Settings.single.second")
@@ -93,7 +90,7 @@ struct SingleEditor: View {
                         sample(style.first)
                         CenteredPicker(L10n.format("Settings.readingAt", top), selection: Binding(get: { style.first }, set: { first in
                             model.change { $0.singles[id]?.setFirst(first) }
-                        }), options: id.manifest.fields) { $0.title }.frame(width: 184)
+                        }), options: id.manifest.fields) { $0.title }.frame(width: ReadingControls.single)
                     }
                     Divider()
                     SettingLine(bottom) {
@@ -102,15 +99,12 @@ struct SingleEditor: View {
                             model.change { $0.singles[id]?.setSecond(second, for: id) }
                         }), options: [nil] + id.manifest.fields.map(Optional.some)) {
                             $0?.title ?? L10n.text("Settings.single.hide")
-                        }.frame(width: 184)
+                        }.frame(width: ReadingControls.single)
                     }
                     if id != .cpu {
                         Divider()
-                        SettingLine(L10n.text("Settings.single.units")) {
-                            Picker(L10n.text("Settings.single.units"), selection: binding(\.unit)) {
-                                ForEach(UnitStyle.allCases) { value in Text(value.title).tag(value) }
-                            }.pickerStyle(.segmented).labelsHidden().frame(width: 174)
-                        }
+                        ReadingSegments(title: L10n.text("Settings.single.units"), selection: binding(\.unit),
+                                        items: UnitStyle.allCases.map { ($0, $0.title) }, width: ReadingControls.single)
                     }
                 }
             }
@@ -139,7 +133,7 @@ struct SingleEditor: View {
                         model.change { $0.singles[id]?.dial[pos] = next }
                     }), options: DialStyle.choices(id, pos), disabled: { cannotHide($0, at: pos) }) {
                         $0.name(for: id)
-                    }.frame(width: 184)
+                    }.frame(width: ReadingControls.single)
                 }.disabled(pos.isText && style.dial.hideText)
             }
             if battery {

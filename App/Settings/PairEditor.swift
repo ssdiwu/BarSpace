@@ -1,32 +1,46 @@
 import SwiftUI
 import BarSpaceCore
 
-/// One geometry for the header, draft and populated rows. Only the reading
-/// column stretches, so the selected strings never decide a column's center.
-enum PairColumns {
+/// Give every selector the same share. Only long localized titles need a
+/// larger minimum. Header, draft and populated rows all use these minima.
+@MainActor struct PairColumns {
     static let gap: CGFloat = 4
     static let position: CGFloat = 36
-    static let item: CGFloat = 80
-    static let mark: CGFloat = 114
-    static let unit: CGFloat = 64
+    static let item = minimum(PluginID.metrics.map(\.title) + [L10n.text("Settings.pair.choose")])
+    static let unit = minimum([L10n.text("Settings.pair.compact"), L10n.text("Settings.pair.full")])
     static let preview: CGFloat = 60
+    let mark: CGFloat
+    let reading: CGFloat
+    let units: Bool
 
-    static func header(units: Bool, island: Bool) -> some View {
-        HStack(spacing: gap) {
-            Text(L10n.text("Settings.pair.position")).frame(width: position)
-            Text(L10n.text("Settings.pair.item")).accessibilityIdentifier("Header.pair.item").frame(width: item)
-            Text(L10n.text("Settings.mark")).accessibilityIdentifier("Header.mark").frame(width: mark)
-            Text(L10n.text("Settings.pair.reading")).accessibilityIdentifier("Header.pair.reading").frame(maxWidth: .infinity)
-            if units { Text(L10n.text("Settings.pair.unit")).accessibilityIdentifier("Header.pair.unit").frame(width: unit) }
+    init(fields: [Field], marks: [Mark?]) {
+        mark = Self.minimum(marks.map { $0?.title ?? L10n.text("Settings.island.followMenu") })
+        units = fields.contains(where: \.usesByteUnits)
+        reading = Self.minimum(fields.map(\.title) + [L10n.text("Settings.island.iconOnly")])
+    }
+
+    private static func minimum(_ choices: [String]) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: CenteredPickerCell.smallestFont)
+        let widest = choices.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return ceil(widest) + CenteredPickerCell.smallInsets
+    }
+
+    func header(island: Bool) -> some View {
+        HStack(spacing: Self.gap) {
+            Text(L10n.text("Settings.pair.position")).frame(width: Self.position)
+            Text(L10n.text("Settings.pair.item")).accessibilityIdentifier("Header.pair.item").frame(minWidth: Self.item, maxWidth: .infinity)
+            Text(L10n.text("Settings.mark")).accessibilityIdentifier("Header.mark").frame(minWidth: mark, maxWidth: .infinity)
+            Text(L10n.text("Settings.pair.reading")).accessibilityIdentifier("Header.pair.reading").frame(minWidth: reading, maxWidth: .infinity)
+            if units { Text(L10n.text("Settings.pair.unit")).accessibilityIdentifier("Header.pair.unit").frame(minWidth: Self.unit, maxWidth: .infinity) }
             if island { Color.clear.frame(width: 25, height: 1) }
-            else { Text(L10n.text("Settings.pair.preview")).frame(width: preview) }
+            else { Text(L10n.text("Settings.pair.preview")).frame(width: Self.preview) }
         }.font(.system(size: 11)).foregroundStyle(.secondary)
     }
 }
 
 /// Both surfaces share the same localized selectors and metric catalog.
 /// Nil means following the menu mark or showing just that mark on the island.
-struct MetricPickers: View {
+@MainActor struct MetricPickers {
     let id: PluginID
     let caption: String
     @Binding var mark: Mark?
@@ -62,9 +76,9 @@ struct MetricPickers: View {
         canHideField = item.wrappedValue.resolvedMark(in: prefs) != .hidden
     }
 
-    var body: some View {
-        markPicker.frame(width: PairColumns.mark)
-        readingPicker.frame(maxWidth: .infinity)
+    @ViewBuilder func pair(_ columns: PairColumns) -> some View {
+        markPicker.frame(minWidth: columns.mark, maxWidth: .infinity)
+        readingPicker.frame(minWidth: columns.reading, maxWidth: .infinity)
     }
 
     var markPicker: some View {
@@ -92,7 +106,7 @@ struct MetricUnitPicker: View {
         let label = L10n.format("Settings.unitAt", caption)
         CenteredPicker(label, selection: $unit, options: UnitStyle.allCases) {
             $0 == .compact ? L10n.text("Settings.pair.compact") : L10n.text("Settings.pair.full")
-        }.controlSize(.small).frame(width: PairColumns.unit)
+        }
     }
 }
 
@@ -141,21 +155,20 @@ struct PairEditor: View {
         model.prefs.order.filter { model.prefs.isEnabled($0) && model.prefs.pair(for: $0) == nil }
     }
 
-    // Use one column arrangement across both groups. A row with an implicit
-    // unit does not need an interactive unit picker.
-    private var showUnits: Bool {
-        let active = model.prefs.pairs.flatMap(\.members)
-        if active.contains(where: { model.prefs.line($0).field.usesByteUnits }) { return true }
-        guard let draft else { return false }
-        return [draft.top, draft.bottom].compactMap { $0 }.contains { id in
-            (draft.lines[id] ?? model.prefs.line(id)).field.usesByteUnits
+    private var columns: PairColumns {
+        var lines = model.prefs.pairs.flatMap(\.members).map { model.prefs.line($0) }
+        if let draft {
+            lines += [draft.top, draft.bottom].compactMap { $0 }.map {
+                draft.lines[$0] ?? model.prefs.line($0)
+            }
         }
+        return PairColumns(fields: lines.map(\.field), marks: lines.map { $0.mark })
     }
 
     private func group(_ pair: Pair?, index: Int) -> some View {
         let a = pair?.top ?? draft?.top
         let b = pair?.bottom ?? draft?.bottom
-        let showUnits = self.showUnits
+        let columns = self.columns
         let hidden = pair?.members.filter { !model.prefs.isShown($0, at: .menu) } ?? []
         let label = L10n.format("Settings.pair.number", index)
         return SettingSection {
@@ -180,9 +193,9 @@ struct PairEditor: View {
             }.controlSize(.small).padding(.vertical, 8)
             Divider()
             VStack(spacing: 8) {
-                PairColumns.header(units: showUnits, island: false)
-                row(id: a, other: b, top: true, pair: pair, title: label, showUnits: showUnits)
-                row(id: b, other: a, top: false, pair: pair, title: label, showUnits: showUnits)
+                columns.header(island: false)
+                row(id: a, other: b, top: true, pair: pair, title: label, columns: columns)
+                row(id: b, other: a, top: false, pair: pair, title: label, columns: columns)
             }.padding(.vertical, 9)
             if !hidden.isEmpty {
                 HStack {
@@ -201,7 +214,7 @@ struct PairEditor: View {
     }
 
     private func row(id: PluginID?, other: PluginID?, top: Bool, pair: Pair?, title: String,
-                     showUnits: Bool) -> some View {
+                     columns: PairColumns) -> some View {
         let position = top ? L10n.text("Settings.top") : L10n.text("Settings.bottom")
         let caption = L10n.format("Settings.pair.caption", title, position)
         return HStack(spacing: PairColumns.gap) {
@@ -219,15 +232,16 @@ struct PairEditor: View {
                     (pair == nil && (value == other || model.prefs.pair(for: value) != nil))
             }) { value in
                 value.map { option($0, current: id, other: other, draft: pair == nil) } ?? L10n.text("Settings.pair.choose")
-            }.frame(width: PairColumns.item)
+            }.frame(minWidth: PairColumns.item, maxWidth: .infinity)
             if let id {
                 let style = line(id, writingDraft: pair == nil)
-                MetricPickers(id: id, caption: caption, style: style)
-                if showUnits {
+                MetricPickers(id: id, caption: caption, style: style).pair(columns)
+                if columns.units {
                     if style.wrappedValue.field.usesByteUnits {
                         MetricUnitPicker(caption: caption, unit: style.unit)
+                            .frame(minWidth: PairColumns.unit, maxWidth: .infinity)
                     } else {
-                        Text(fixedUnit(style.wrappedValue.field)).frame(width: PairColumns.unit)
+                        Text(fixedUnit(style.wrappedValue.field)).frame(minWidth: PairColumns.unit, maxWidth: .infinity)
                             .font(.system(size: 11.5)).foregroundStyle(.secondary)
                     }
                 }
@@ -240,9 +254,9 @@ struct PairEditor: View {
                 }.buttonStyle(QuietPress()).accessibilityLabel(L10n.format("Settings.pair.namedDetails", caption, id.title))
                     .disabled(!model.prefs.isEnabled(id))
             } else {
-                Text("—").frame(width: PairColumns.mark).foregroundStyle(.secondary)
-                Text("—").frame(maxWidth: .infinity).foregroundStyle(.secondary)
-                if showUnits { Text("—").frame(width: PairColumns.unit).foregroundStyle(.tertiary) }
+                Text("—").frame(minWidth: columns.mark, maxWidth: .infinity).foregroundStyle(.secondary)
+                Text("—").frame(minWidth: columns.reading, maxWidth: .infinity).foregroundStyle(.secondary)
+                if columns.units { Text("—").frame(minWidth: PairColumns.unit, maxWidth: .infinity).foregroundStyle(.tertiary) }
                 Text("—").frame(width: PairColumns.preview).foregroundStyle(.tertiary)
             }
         }.controlSize(.small)

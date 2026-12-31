@@ -195,9 +195,8 @@ struct IslandSettings: View {
     }
 
     private var pairs: some View {
-        let units = (model.prefs.leftReadings + model.prefs.rightReadings).contains {
-            !$0.iconOnly && $0.field.usesByteUnits
-        }
+        let rows = model.prefs.leftReadings + model.prefs.rightReadings
+        let columns = PairColumns(fields: rows.compactMap { $0.iconOnly ? nil : $0.field }, marks: rows.map(\.mark))
         return Group {
             Hint(L10n.text("Settings.island.pairNote"), icon: "rectangle.split.1x2")
             ForEach(IslandSide.allCases, id: \.self) { side in
@@ -218,7 +217,7 @@ struct IslandSettings: View {
                     }.frame(height: 38).controlSize(.small)
                     if !items.isEmpty {
                         Divider()
-                        pairRows(side, items, units: units)
+                        pairRows(side, items, columns: columns)
                     }
                 }
             }
@@ -250,9 +249,9 @@ struct IslandSettings: View {
         }
     }
 
-    private func pairRows(_ side: IslandSide, _ items: [IslandContent], units: Bool) -> some View {
+    private func pairRows(_ side: IslandSide, _ items: [IslandContent], columns: PairColumns) -> some View {
         VStack(spacing: 0) {
-            PairColumns.header(units: units, island: true).frame(height: 26)
+            columns.header(island: true).frame(height: 26)
             ForEach(items.indices, id: \.self) { index in
                 let item = bindingFor(side, items, index)
                 let value = items[index]
@@ -260,13 +259,14 @@ struct IslandSettings: View {
                 HStack(spacing: PairColumns.gap) {
                     Text(L10n.text(index == 0 ? "Settings.top" : "Settings.bottom"))
                         .frame(width: PairColumns.position).font(.system(size: 11)).foregroundStyle(.secondary)
-                    picker(side, items, index).frame(width: PairColumns.item)
-                    MetricPickers(caption: label, item: item, prefs: model.prefs)
-                    if units {
+                    picker(side, items, index).frame(minWidth: PairColumns.item, maxWidth: .infinity)
+                    MetricPickers(caption: label, item: item, prefs: model.prefs).pair(columns)
+                    if columns.units {
                         if value.field.usesByteUnits && !value.iconOnly {
                             MetricUnitPicker(caption: label, unit: item.unit)
+                                .frame(minWidth: PairColumns.unit, maxWidth: .infinity)
                         } else {
-                            Color.clear.frame(width: PairColumns.unit, height: 1)
+                            Color.clear.frame(height: 1).frame(minWidth: PairColumns.unit, maxWidth: .infinity)
                         }
                     }
                     remove(side, items, index)
@@ -300,15 +300,15 @@ struct IslandSettings: View {
                 SettingSection(note: L10n.text("Settings.island.collapsedNote")) {
                     SettingLine(L10n.text("Settings.pair.item")) {
                         Image(systemName: value.plugin.symbol).foregroundStyle(value.plugin.tint)
-                        picker(side, items, index).frame(width: 174)
+                        picker(side, items, index).frame(width: ReadingControls.single)
                     }
                     Divider()
-                    SettingLine(L10n.text("Settings.mark")) { choices.markPicker.frame(width: 174) }
+                    SettingLine(L10n.text("Settings.mark")) { choices.markPicker.frame(width: ReadingControls.single) }
                     Divider()
-                    SettingLine(L10n.text("Settings.pair.reading")) { choices.readingPicker.frame(width: 174) }
+                    SettingLine(L10n.text("Settings.pair.reading")) { choices.readingPicker.frame(width: ReadingControls.single) }
                     if value.field.usesByteUnits && !value.iconOnly {
                         Divider()
-                        SettingLine(L10n.text("Settings.pair.unit")) { MetricUnitPicker(caption: label, unit: item.unit) }
+                        SettingLine(L10n.text("Settings.pair.unit")) { MetricUnitPicker(caption: label, unit: item.unit).frame(width: ReadingControls.single) }
                     }
                     if value.selectedMark(in: model.prefs) == .rings {
                         Divider()
@@ -350,16 +350,11 @@ struct IslandSettings: View {
             SettingSection(L10n.text("Settings.island.expanded"), note: L10n.text("Settings.island.expandedNote")) {
                 if #available(macOS 26.0, *), model.islandHasNotch {
                     let title = L10n.text("Settings.island.fade")
-                    SettingLine(title, note: L10n.text(reduceTransparency ? "Settings.island.fadeDisabled" : "Settings.island.fadeNote")) {
-                        Picker(title, selection: model.binding(\.islandFadeDepth)) {
-                            ForEach(Preferences.islandFadeDepthRange, id: \.self) { depth in
-                                Text(L10n.format("Settings.island.fadeValue", depth)).tag(depth)
-                            }
-                        }
-                        .pickerStyle(.segmented).labelsHidden().frame(width: 232)
-                        .accessibilityLabel(title)
+                    ReadingSegments(title: title,
+                                    note: L10n.text(reduceTransparency ? "Settings.island.fadeDisabled" : "Settings.island.fadeNote"),
+                                    selection: model.binding(\.islandFadeDepth),
+                                    items: Preferences.islandFadeDepthRange.map { ($0, L10n.format("Settings.island.fadeValue", $0)) })
                         .disabled(reduceTransparency)
-                    }
                     Divider()
                 }
                 ForEach(model.prefs.island.order) { id in

@@ -112,7 +112,7 @@
 "Settings.menu.previewOpen" = "Preview, open %@";
 "Settings.menu.reserved" = "Keep the column width fixed as speeds change";
 "Settings.menu.show" = "Show %@ in the menu bar";
-"Settings.menu.spacingNote" = "Item spacing separates columns. Label spacing separates labels from readings. Total width applies only to the menu bar.";
+"Settings.menu.spacingNote" = "Item spacing separates columns. Label spacing separates labels from readings. Use the arrow beside total width to fit the menu bar to its contents.";
 "Settings.menu.tools" = "Quick Tools";
 "Settings.menu.totalWidth" = "Total width";
 "Settings.menu.width" = "Menu Bar Width";
@@ -317,7 +317,7 @@
 "Settings.reading.auto" = "Auto";
 "Settings.reading.restore" = "Reset";
 "Settings.reading.original" = "Reset Font & Display";
-"Settings.reading.note" = "Use the reset arrows to return to Auto. Text and icons may shrink to fit two rows.";
+"Settings.reading.note" = "The arrows restore automatic text and icon sizes or default row spacing. Text and icons may shrink to fit two rows.";
 "Settings.reading.islandWidth" = "Island Width";
 "Settings.reading.equal" = "Equal widths";
 "Settings.reading.each" = "Width per side";

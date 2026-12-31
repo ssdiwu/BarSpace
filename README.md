@@ -20,7 +20,7 @@
 | Channel | What you get |
 | --- | --- |
 | [Stable 0.1.6 · build 23](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6) | One reading per side, a shared background opacity control on macOS 26 or later and two-way clipboard scrolling. |
-| [Daily 0.1.6 (7) · build 29](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.29) | Set type and width separately for the [island and menu bar](doc/GETTING_STARTED.md#compact). Pop-up titles and columns align. Keep readings visible while inspecting details. [CPU](doc/GETTING_STARTED.md#cpu) has four sources. Battery temperature stays in Battery. |
+| [Daily 0.1.6 (8) · build 30](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.30) | Set type and width separately for the [island and menu bar](doc/GETTING_STARTED.md#compact). Stacked selectors share the space evenly. Sliders and segmented controls line up. Keep readings visible while inspecting details. [CPU](doc/GETTING_STARTED.md#cpu) has four sources. Battery temperature stays in Battery. |
 
 [Update safely](doc/GETTING_STARTED.md#updates) · [Island and Dock](doc/GETTING_STARTED.md#compact) · [Backgrounds](doc/GETTING_STARTED.md#backgrounds) · [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility) · [Release history](CHANGELOG.md)
 

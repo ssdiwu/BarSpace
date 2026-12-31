@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.6 (8) Daily · 每日版 · 30
+
+- Menu Bar and Dynamic Island now share aligned settings. Stacked selectors split available space evenly, with extra room for long labels. Item Style uses a consistent selector width.
+- Typeface, weight, alignment and speed controls share both edges. Slider tracks, values and reset arrows line up. Reset one spacing value at a time or use the arrow beside total width to fit the menu bar.
+- 菜单栏和灵动岛的合排选择框优先等宽，长选项按需要加宽。单项样式中的下拉框统一宽度。
+- 字体、字重、对齐与网速宽度的分段按钮左右对齐。滑块、数值和还原箭头各自成列。间距可逐行还原，菜单栏总宽度旁的箭头可收至最紧凑。
+
 ## 0.1.6 (7) Daily · 每日版 · 29
 
 - **Font & Display** is available separately for the menu bar and [Dynamic Island](doc/GETTING_STARTED.md#compact). Fit the island to its contents, link the two widths or set each side separately.

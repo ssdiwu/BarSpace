@@ -20,7 +20,7 @@
 | 通道 | 主要区别 |
 | --- | --- |
 | [稳定版 0.1.6 · 全局 23](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6) | 灵动岛每侧可选一项。macOS 26 起共用一组背景不透明度，最低 30%。剪贴板列表支持双向滚动。 |
-| [每日版 0.1.6 (7) · 全局 29](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.29) | [菜单栏与灵动岛](doc/GETTING_STARTED-zh.md#compact)分别调整字体和宽度，下拉选择和合排列对齐。打开详情时收起读数仍可见。[CPU 温度](doc/GETTING_STARTED-zh.md#cpu)保留四个来源，电池温度见电池详情。 |
+| [每日版 0.1.6 (8) · 全局 30](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.30) | [菜单栏与灵动岛](doc/GETTING_STARTED-zh.md#compact)分别调整字体和宽度，合排选项优先等宽，滑块和分段按钮对齐。打开详情时收起读数仍可见。[CPU 温度](doc/GETTING_STARTED-zh.md#cpu)保留四个来源，电池温度见电池详情。 |
 
 [安全升级](doc/GETTING_STARTED-zh.md#updates) · [灵动岛和程序坞](doc/GETTING_STARTED-zh.md#compact) · [背景与磨砂](doc/GETTING_STARTED-zh.md#backgrounds) · [插件兼容](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility) · [历版更新](CHANGELOG.md)
 

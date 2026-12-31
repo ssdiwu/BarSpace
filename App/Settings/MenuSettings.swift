@@ -206,7 +206,8 @@ struct MenuPreview: View {
     }
 }
 
-private struct MenuOrder: View {
+struct MenuOrder: View {
+    private static let defaults = Preferences()
     @Bindable var model: AppModel
     var body: some View {
         let prefs = model.prefs
@@ -252,32 +253,24 @@ private struct MenuOrder: View {
         SettingSection(L10n.text("Settings.menu.width"), note: minimumOnly ?
             L10n.text("Settings.menu.allHidden") :
             L10n.text("Settings.menu.spacingNote")) {
-            SettingLine(L10n.text("Settings.menu.networkWidth"), note: prefs.networkWidth == .reserved ? L10n.text("Settings.menu.reserved") : L10n.text("Settings.menu.fit")) {
-                Picker(L10n.text("Settings.menu.networkWidth"), selection: model.binding(\.networkWidth)) {
-                    ForEach(NetworkWidth.allCases, id: \.self) { width in Text(width.title).tag(width) }
-                }.labelsHidden().pickerStyle(.segmented).frame(width: 222)
-            }
+            ReadingSegments(title: L10n.text("Settings.menu.networkWidth"),
+                            note: prefs.networkWidth == .reserved ? L10n.text("Settings.menu.reserved") : L10n.text("Settings.menu.fit"),
+                            selection: model.binding(\.networkWidth), items: NetworkWidth.allCases.map { ($0, $0.title) })
             Divider()
-            SettingLine(L10n.text("Settings.menu.gap")) {
-                Slider(value: double(\.gap), in: 1...9, step: 1).frame(maxWidth: 252)
-                    .accessibilityLabel(L10n.text("Settings.menu.gap"))
-                Text(L10n.format("Settings.points", prefs.gap)).monospacedDigit().frame(width: 57, alignment: .trailing)
-            }
+            ReadingStep(title: L10n.text("Settings.menu.gap"), value: model.binding(\.gap),
+                        range: 1...9, initial: Self.defaults.gap)
             Divider()
-            SettingLine(L10n.text("Settings.menu.markGap")) {
-                Slider(value: double(\.markGap), in: 0...8, step: 1).frame(maxWidth: 252)
-                    .accessibilityLabel(L10n.text("Settings.menu.markGap"))
-                Text(L10n.format("Settings.points", prefs.markGap)).monospacedDigit().frame(width: 57, alignment: .trailing)
-            }
+            ReadingStep(title: L10n.text("Settings.menu.markGap"), value: model.binding(\.markGap),
+                        range: 0...8, initial: Self.defaults.markGap)
             Divider()
-            SettingLine(L10n.text("Settings.menu.totalWidth"), note: L10n.format("Settings.menu.minimumWidth", Int(geometry.minimumWidth))) {
-                Slider(value: minimumOnly ? .constant(0.0) : double(\.extraWidth), in: 0...144, step: 1)
-                    .frame(maxWidth: 252)
-                    .accessibilityLabel(L10n.text("Settings.menu.increase"))
-                    .accessibilityValue(L10n.format("Settings.menu.pointsSpoken", Int(geometry.size.width)))
-                Text(L10n.format("Settings.points", Int(geometry.size.width))).monospacedDigit().frame(width: 57, alignment: .trailing)
-                Button(L10n.text("Settings.menu.minimum")) { model.change { $0.extraWidth = 0 } }
-                    .controlSize(.small).disabled(prefs.extraWidth == 0)
+            ReadingSlider(title: L10n.text("Settings.menu.totalWidth"),
+                          note: L10n.format("Settings.menu.minimumWidth", Int(geometry.minimumWidth)),
+                          value: minimumOnly ? .constant(0) : model.binding(\.extraWidth).asDouble, range: 0...144,
+                          display: L10n.format("Settings.points", Int(geometry.size.width)),
+                          spokenTitle: L10n.text("Settings.menu.increase"),
+                          spokenValue: L10n.format("Settings.menu.pointsSpoken", Int(geometry.size.width)),
+                          resetTitle: L10n.text("Settings.menu.minimum"), canReset: prefs.extraWidth != 0) {
+                model.change { $0.extraWidth = 0 }
             }
         }.disabled(minimumOnly)
         ReadingAppearanceSettings(model: model, island: false)
@@ -287,11 +280,6 @@ private struct MenuOrder: View {
                     .disabled(!prefs.isEnabled(item.id))
             }
         }
-    }
-
-    private func double(_ key: WritableKeyPath<Preferences, Int>) -> Binding<Double> {
-        Binding(get: { Double(model.prefs[keyPath: key]) },
-                set: { value in model.change { $0[keyPath: key] = Int(value.rounded()) } })
     }
 
     private func item(_ id: PluginID, member: Bool) -> some View {

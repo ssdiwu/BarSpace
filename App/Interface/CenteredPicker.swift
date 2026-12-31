@@ -4,6 +4,9 @@ import SwiftUI
 /// Keep AppKit's bezel, indicator, focus ring, keyboard navigation and menu.
 /// The stock title rect is asymmetric because it reserves space on the arrow side.
 final class CenteredPickerCell: NSPopUpButtonCell {
+    static let smallestFont: CGFloat = 9
+    static let smallInsets: CGFloat = 34
+
     override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in view: NSView) -> NSRect {
         let text = fittedTitle(title, width: view.bounds.width)
         let size = text.size()
@@ -15,14 +18,14 @@ final class CenteredPickerCell: NSPopUpButtonCell {
 
     func fittedTitle(_ title: NSAttributedString, width: CGFloat) -> NSAttributedString {
         // Reserve the indicator's space on both sides, even for the narrow unit column.
-        let available = width - (controlSize == .small ? 34 : 42)
+        let available = width - (controlSize == .small ? Self.smallInsets : 42)
         let text = NSMutableAttributedString(attributedString: title)
         let range = NSRange(location: 0, length: text.length)
         var points: CGFloat = controlSize == .small ? 11 : 13
         repeat {
             text.addAttribute(.font, value: NSFont.systemFont(ofSize: points), range: range)
             points -= 0.5
-        } while points >= 9 && text.size().width > available
+        } while points >= Self.smallestFont && text.size().width > available
         return text
     }
 }

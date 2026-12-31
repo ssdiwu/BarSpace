@@ -37,7 +37,7 @@ struct ReadingAppearanceSettings: View {
             ReadingScale(title: L10n.text("Settings.reading.icon"), value: style.iconSize.asPoints,
                          automatic: island ? 12 : 16, range: 8...20)
             Divider()
-            ReadingStep(title: L10n.text("Settings.reading.line"), value: style.lineGap, range: 0...4)
+            ReadingStep(title: L10n.text("Settings.reading.line"), value: style.lineGap, range: 0...4, initial: defaults.lineGap)
             Divider()
             ReadingSegments(title: L10n.text("Settings.reading.alignment"), selection: style.alignment, items: [
                 (.leading, L10n.text("Settings.reading.leading")), (.center, L10n.text("Settings.reading.center")),
@@ -103,9 +103,9 @@ struct IslandWidthSettings: View {
                              automatic: plan.right, range: 24...128).disabled(!right)
             }
             Divider()
-            ReadingStep(title: L10n.text("Settings.menu.markGap"), value: sizing.markGap, range: 0...8)
+            ReadingStep(title: L10n.text("Settings.menu.markGap"), value: sizing.markGap, range: 0...8, initial: IslandSizing().markGap)
             Divider()
-            ReadingStep(title: L10n.text("Settings.reading.padding"), value: sizing.padding, range: 0...12)
+            ReadingStep(title: L10n.text("Settings.reading.padding"), value: sizing.padding, range: 0...12, initial: IslandSizing().padding)
             Divider()
             SettingLine(L10n.text("Settings.reading.preview")) {
                 Text(L10n.format("Settings.points", Int(total))).monospacedDigit()
@@ -125,19 +125,70 @@ struct IslandWidthSettings: View {
     }
 }
 
-private struct ReadingSegments<Value: Hashable>: View {
+enum ReadingControls {
+    static let width: CGFloat = 306
+    static let single: CGFloat = 184
+}
+
+struct ReadingSegments<Value: Equatable>: View {
+    let title: String
+    var note: String? = nil
+    @Binding var selection: Value
+    let items: [(Value, String)]
+    var width = ReadingControls.width
+
+    var body: some View {
+        SettingLine(title, note: note) {
+            EqualSegments(title: title, selection: $selection, items: items)
+                .frame(width: width)
+        }
+    }
+}
+
+/// SwiftUI's segmented picker can hug its labels inside a wider frame.
+/// Size the native control itself and divide its entire width equally.
+private struct EqualSegments<Value: Equatable>: NSViewRepresentable {
     let title: String
     @Binding var selection: Value
     let items: [(Value, String)]
+    @Environment(\.isEnabled) private var enabled
 
-    var body: some View {
-        SettingLine(title) {
-            Picker(title, selection: $selection) {
-                ForEach(items, id: \.0) { item in Text(item.1).tag(item.0) }
-            }
-            .pickerStyle(.segmented).labelsHidden()
-            .frame(width: 306)
+    @MainActor final class Coordinator: NSObject {
+        var field: EqualSegments
+        init(_ field: EqualSegments) { self.field = field }
+
+        @objc func selectItem(_ sender: NSSegmentedControl) {
+            let index = sender.selectedSegment
+            guard sender.isEnabled, field.items.indices.contains(index) else { return }
+            let next = field.items[index].0
+            if next != field.selection { field.selection = next }
         }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl(labels: items.map(\.1), trackingMode: .selectOne,
+                                         target: context.coordinator, action: #selector(Coordinator.selectItem(_:)))
+        control.segmentDistribution = .fillEqually
+        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.field = self
+        control.setAccessibilityLabel(title)
+        control.isEnabled = enabled
+        if control.segmentCount != items.count { control.segmentCount = items.count }
+        for (i, item) in items.enumerated() where control.label(forSegment: i) != item.1 {
+            control.setLabel(item.1, forSegment: i)
+        }
+        control.selectedSegment = items.firstIndex { $0.0 == selection } ?? -1
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite else { return nil }
+        return CGSize(width: width, height: nsView.intrinsicContentSize.height)
     }
 }
 
@@ -148,19 +199,23 @@ private extension Binding where Value == Int? {
     }
 }
 
-private struct ReadingStep: View {
+struct ReadingStep: View {
     let title: String
     @Binding var value: Int
     let range: ClosedRange<Double>
+    let initial: Int
 
     var body: some View {
-        SettingLine(title) {
-            Slider(value: Binding(get: { Double(value) }, set: { value = Int($0.rounded()) }),
-                   in: range, step: 1)
-                .accessibilityLabel(title).frame(maxWidth: 237)
-            Text(L10n.format("Settings.points", value)).monospacedDigit()
-                .frame(width: 57, alignment: .trailing)
-        }
+        ReadingSlider(title: title, value: $value.asDouble, range: range,
+                      display: L10n.format("Settings.points", value),
+                      resetTitle: L10n.text("Settings.reading.restore") + " · " + title,
+                      canReset: value != initial) { value = initial }
+    }
+}
+
+extension Binding where Value == Int {
+    var asDouble: Binding<Double> {
+        Binding<Double>(get: { Double(wrappedValue) }, set: { wrappedValue = Int($0.rounded()) })
     }
 }
 
@@ -174,12 +229,35 @@ private struct ReadingScale: View {
     var body: some View {
         let display = value.map { L10n.format("Settings.reading.points", $0) } ?? L10n.text("Settings.reading.auto")
         let position = min(range.upperBound, max(range.lowerBound, value ?? automatic))
-        return SettingLine(title) {
-            Slider(value: Binding(get: { position }, set: { value = $0 }), in: range, step: step)
-                .accessibilityLabel(title).accessibilityValue(display).frame(maxWidth: 200)
-            Text(display).monospacedDigit().frame(width: 57, alignment: .trailing)
-            SmallIcon(L10n.format("Settings.reading.automaticValue", title), "arrow.counterclockwise",
-                      size: 12, disabled: value == nil) { value = nil }
+        return ReadingSlider(title: title, value: Binding(get: { position }, set: { value = $0 }),
+                             range: range, step: step, display: display,
+                             resetTitle: L10n.format("Settings.reading.automaticValue", title),
+                             canReset: value != nil) { value = nil }
+    }
+}
+
+struct ReadingSlider: View {
+    let title: String
+    var note: String? = nil
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    var step: Double = 1
+    let display: String
+    var spokenTitle: String? = nil
+    var spokenValue: String? = nil
+    let resetTitle: String
+    let canReset: Bool
+    let reset: () -> Void
+
+    var body: some View {
+        SettingLine(title, note: note) {
+            HStack(spacing: 10) {
+                Slider(value: $value, in: range, step: step)
+                    .accessibilityLabel(spokenTitle ?? title)
+                    .accessibilityValue(spokenValue ?? display)
+                Text(display).monospacedDigit().frame(width: 57, alignment: .trailing)
+                SmallIcon(resetTitle, "arrow.counterclockwise", size: 12, disabled: !canReset, action: reset)
+            }.frame(width: ReadingControls.width)
         }
     }
 }
