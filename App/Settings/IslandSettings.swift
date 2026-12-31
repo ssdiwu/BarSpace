@@ -18,9 +18,15 @@ struct IslandSettings: View {
                     leading: CGRect(x: 0, y: 768, width: 512, height: 32),
                     trailing: CGRect(x: 688, y: 768, width: 512, height: 32),
                     leftCount: left.count, rightCount: right.count, showMetrics: true)
-                IslandWings(model: model, left: left, right: right, geometry: size)
-                    .frame(width: size.compact.width, height: size.compact.height)
-                    .offset(x: (size.right - size.left) / 2)
+                if size.notched && left.isEmpty && right.isEmpty {
+                    UnevenRoundedRectangle(bottomLeadingRadius: IslandView.compactNotchRadius,
+                                            bottomTrailingRadius: IslandView.compactNotchRadius)
+                        .fill(.black).frame(width: size.trigger.width, height: size.trigger.height)
+                } else {
+                    IslandWings(model: model, left: left, right: right, geometry: size)
+                        .frame(width: size.compactSurface.width, height: size.compactSurface.height)
+                        .offset(x: (size.right - size.left) / 2)
+                }
                 Text(model.islandInfo)
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.85)).padding(.top, 46)

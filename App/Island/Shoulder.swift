@@ -4,9 +4,19 @@ import BarSpaceCore
 extension IslandGeometry {
     // Only grow the drawing surface. Keep both sides symmetric, even if a
     // narrow display leaves less room than the nominal arc radius.
+    private func reach(around frame: CGRect) -> CGFloat {
+        guard notched else { return 0 }
+        return max(0, min(IslandOutline.maximumReach, frame.minX - screen.minX, screen.maxX - frame.maxX))
+    }
+
+    // The passive reading window can extend beyond the content. The trigger
+    // remains exactly as wide as the camera exclusion, even with one side empty.
+    var compactReach: CGFloat { reach(around: compact) }
+    var compactSurface: CGRect { compact.insetBy(dx: -compactReach, dy: 0) }
+
     var shoulderReach: CGFloat {
-        guard #available(macOS 26.0, *), notched else { return 0 }
-        return max(0, min(IslandOutline.maximumReach, expanded.minX - screen.minX, screen.maxX - expanded.maxX))
+        guard #available(macOS 26.0, *) else { return 0 }
+        return reach(around: expanded)
     }
 
     var expandedSurface: CGRect { expanded.insetBy(dx: -shoulderReach, dy: 0) }
@@ -18,17 +28,21 @@ extension IslandGeometry {
     }
 }
 
-/// Only the final clip sees this path. The single native glass surface is a
-/// standard shape. The two concave arcs leave the body and hit area unchanged.
+/// Use the same top arcs for the compact fill and expanded clip.
+/// The native glass itself keeps its standard rounded shape.
 struct IslandOutline: Shape {
     static let maximumReach: CGFloat = 9
     let reach: CGFloat
-    static let body = UnevenRoundedRectangle(bottomLeadingRadius: 22, bottomTrailingRadius: 22, style: .continuous)
+    var bottomRadius: CGFloat = 22
+    var roundedBody: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(bottomLeadingRadius: bottomRadius, bottomTrailingRadius: bottomRadius, style: .continuous)
+    }
 
     func path(in rect: CGRect) -> Path {
         let r = reach
         let body = rect.insetBy(dx: r, dy: 0)
-        var p = Self.body.path(in: body)
+        var p = roundedBody.path(in: body)
+        guard r > 0 else { return p }
         let k: CGFloat = 0.5522847498
         for (x, direction) in [(rect.minX, CGFloat(1)), (rect.maxX, CGFloat(-1))] {
             let d = r * direction
@@ -138,7 +152,7 @@ struct NotchedIslandSurface: View {
             if solid {
                 outline.fill(.black)
             } else {
-                IslandOutline.body.islandGlass(opacity: opacity)
+                outline.roundedBody.islandGlass(opacity: opacity)
                     .background {
                         if frost > 0 {
                             FrostBackground(outline: .island(reach: geometry.shoulderReach), strength: frost)

@@ -189,18 +189,19 @@ struct ConfigurationTests {
         #expect(prefs.leftReadings == [up])
         prefs.leftReadings = [up, down, cpu, battery]
         prefs.rightReadings = [battery, cpu]
-        #expect(prefs.leftReadings == [up, down, cpu])
+        #expect(prefs.leftReadings == [up, down])
+        #expect(IslandPreferences.wingLimit == 2)
         prefs.show(.network, at: .island, false)
         prefs.setEnabled(.battery, false)
         prefs = try PreferencesFile.decode(PreferencesFile(prefs).data())
-        #expect(prefs.islandReadings(\.leftReadings) == [cpu])
+        #expect(prefs.islandReadings(\.leftReadings).isEmpty)
         #expect(prefs.islandReadings(\.rightReadings) == [cpu])
         prefs.island.enabled = false
         #expect(prefs.islandReadings(\.leftReadings).isEmpty)
         prefs.island.enabled = true
         prefs.show(.network, at: .island, true)
         prefs.setEnabled(.battery, true)
-        #expect(prefs.islandReadings(\.leftReadings) == [up, down, cpu])
+        #expect(prefs.islandReadings(\.leftReadings) == [up, down])
         #expect(prefs.islandReadings(\.rightReadings) == [battery, cpu])
         let stored = try PreferencesFile(prefs).data()
         #expect(try PreferencesFile.decode(PreferencesFile(prefs).data(preserving: stored)) == prefs)
@@ -209,20 +210,62 @@ struct ConfigurationTests {
         let fields = try #require(root["preferences"] as? [String: Any])
         let nested = try #require(fields["island"] as? [String: Any])
         #expect(nested["leftExtra"] == nil && nested["rightExtra"] == nil)
-        #expect((fields["leftExtra"] as? [Any])?.count == 2)
+        #expect((fields["leftExtra"] as? [Any])?.count == 1)
         #expect((fields["rightExtra"] as? [Any])?.count == 1)
         let corrupt = String(decoding: stored, as: UTF8.self)
             .replacingOccurrences(of: #""leftExtra":[{"#, with: #""leftExtra":[{"future":1,"#)
         #expect(throws: (any Error).self) { try PreferencesFile.decode(Data(corrupt.utf8)) }
         prefs.leftReadings.removeFirst()
         #expect(prefs.island.left == down)
-        prefs.rightReadings = [battery, .init(.wechat), .init(.cpu, field: .level)]
+        prefs.rightReadings = [battery, .init(.cpu, field: .level)]
         prefs.normalize()
         #expect(prefs.rightReadings == [battery, cpu])
+        prefs.rightReadings = [battery, .init(.wechat)]
+        prefs.normalize()
+        #expect(prefs.rightReadings == [battery])
         prefs.leftReadings = []
         #expect(prefs.island.left == nil && prefs.leftReadings.isEmpty)
         let emptied = try PreferencesFile(prefs).data(preserving: stored)
         #expect(try PreferencesFile.decode(emptied).leftReadings.isEmpty)
+    }
+
+    @Test func legacyThirdReadingIsPreservedButNeverDisplayed() throws {
+        let up = IslandContent(.network, field: .upload)
+        let down = IslandContent(.network, field: .download)
+        let cpu = IslandContent(.cpu)
+        var base = Preferences()
+        base.leftReadings = [up, down]
+        base.rightReadings = [cpu, up]
+        let data = try PreferencesFile(base).data()
+        var root = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var fields = try #require(root["preferences"] as? [String: Any])
+        let extra = try JSONSerialization.jsonObject(with: JSONEncoder().encode(cpu))
+        for key in ["leftExtra", "rightExtra"] {
+            var values = try #require(fields[key] as? [Any])
+            values.append(extra)
+            fields[key] = values
+        }
+        root["preferences"] = fields
+        var loaded = try PreferencesFile.decode(JSONSerialization.data(withJSONObject: root))
+        #expect(loaded.leftReadings == [up, down])
+        #expect(loaded.rightReadings == [cpu, up])
+        loaded.show(.network, at: .island, false)
+        #expect(loaded.islandReadings(\.leftReadings).isEmpty)
+        #expect(loaded.islandReadings(\.rightReadings) == [cpu])
+        loaded.leftReadings[1] = .init(.memory)
+        let saved = try PreferencesFile(loaded).data()
+        let copy = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        let prefs = try #require(copy["preferences"] as? [String: Any])
+        for key in ["leftExtra", "rightExtra"] {
+            let values = try #require(prefs[key] as? [Any])
+            let encoded = try JSONSerialization.data(withJSONObject: values)
+            let entries = try JSONDecoder().decode([IslandContent].self, from: encoded)
+            #expect(entries.count == 2 && entries.last == cpu)
+        }
+        loaded.leftReadings.removeLast()
+        let reopened = try PreferencesFile.decode(PreferencesFile(loaded).data(preserving: saved))
+        #expect(reopened.leftReadings == [up])
+        #expect(reopened.rightReadings == [cpu, up])
     }
 
     @Test func islandWingGeometry() {
@@ -235,7 +278,7 @@ struct ConfigurationTests {
                     leftCount: a, rightCount: b, showMetrics: true, menuBarBottom: 868)
             }
             let blank = plan(0, 0)
-            let widths: [CGFloat] = inset == 0 ? [0, 55, 70, 116] : [1, 32, 70, 116]
+            let widths: [CGFloat] = inset == 0 ? [0, 55, 70, 70] : [1, 32, 70, 70]
             for a in 0...3 {
                 for b in 0...3 {
                     let g = plan(a, b)

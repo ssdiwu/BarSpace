@@ -12,8 +12,9 @@ import BarSpaceTransfer
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
+    @discardableResult
     func draw<V: View>(_ screen: V, as filename: String, size: CGSize,
-                       dark: Bool = true) async throws {
+                       dark: Bool = true) async throws -> NSBitmapImageRep {
         let root = project.appendingPathComponent(".build/NativeViews", isDirectory: true)
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -41,6 +42,7 @@ import BarSpaceTransfer
         try bytes.write(to: root.appendingPathComponent(filename + ".png"), options: .atomic)
         #expect(image.pixelsWide >= Int(size.width) && image.pixelsHigh >= Int(size.height))
         #expect(bytes.count > 1_000)
+        return image
     }
 
     @available(macOS 26, *)

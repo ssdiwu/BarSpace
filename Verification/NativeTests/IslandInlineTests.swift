@@ -28,9 +28,9 @@ import Testing
         defer { model.stop() }
         let left = model.prefs.islandReadings(\.leftReadings)
         let right = model.prefs.islandReadings(\.rightReadings)
-        try #require(left.count == 3 && right.count == 3)
+        try #require(left.count == 2 && right.count == 2)
         for inset in [CGFloat(32), 0] {
-            for (a, b) in [(1, 1), (2, 2), (3, 3), (0, 3), (3, 1)] {
+            for (a, b) in [(1, 1), (2, 2), (0, 2), (2, 0), (2, 1), (1, 2), (0, 1), (1, 0)] {
                 let plan = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1200, height: 800),
                     topInset: inset, leading: CGRect(x: 0, y: 768, width: 512, height: 32),
                     trailing: CGRect(x: 688, y: 768, width: 512, height: 32),
@@ -38,8 +38,53 @@ import Testing
                 let view = IslandWings(model: model, left: Array(left.prefix(a)), right: Array(right.prefix(b)),
                                        geometry: plan)
                 let host = NSHostingView(rootView: view.frame(height: plan.compact.height))
-                #expect(host.fittingSize.width == plan.compact.width)
-                try await NativeLayoutTests().draw(view, as: "Compact-\(Int(inset))-\(a)-\(b)", size: plan.compact.size)
+                let reach: CGFloat = plan.notched ? 9 : 0
+                let surface = plan.compact.insetBy(dx: -reach, dy: 0)
+                #expect(plan.compactSurface == surface)
+                #expect(plan.trigger.minX == plan.exclusion.minX && plan.trigger.width == plan.exclusion.width)
+                #expect(host.fittingSize.width == surface.width)
+                let name = "Compact-\(Int(inset))-\(a)-\(b)"
+                let bitmap = try await NativeLayoutTests().draw(view, as: name, size: surface.size)
+                if plan.notched && a == 2 && b == 2 {
+                    let preview = view.frame(width: surface.width, height: surface.height)
+                        .padding(.horizontal, 20).padding(.bottom, 16)
+                        .background(Color(red: 0.47, green: 0.64, blue: 0.85))
+                    try await NativeLayoutTests().draw(preview, as: "CompactCorners",
+                        size: CGSize(width: surface.width + 40, height: surface.height + 16))
+                }
+                let scale = CGFloat(bitmap.pixelsWide) / surface.width
+                func alpha(_ x: CGFloat, _ y: CGFloat) throws -> CGFloat {
+                    let color = try #require(bitmap.colorAt(x: Int(x * scale), y: Int(y * scale)))
+                    return color.alphaComponent
+                }
+                for x in [CGFloat(6), surface.width - 6] {
+                    #expect(try alpha(x, 1) > 0.9)
+                    if plan.notched {
+                        #expect(try alpha(x, 11) < 0.1)
+                    } else {
+                        #expect(try alpha(x, 11) > 0.9)
+                    }
+                }
+                for x in [reach + 1, surface.width - reach - 1] {
+                    #expect(try alpha(x, 11) > 0.9)
+                    #expect(try alpha(x, surface.height - 1) < 0.1)
+                }
+            }
+        }
+    }
+
+    @Test func compactCornersRespectBothScreenEdges() {
+        for space in [CGFloat(0), 4, 9, 28] {
+            let screen = CGRect(x: -600, y: 0, width: 600, height: 800)
+            for left in [70 + space, 600 - (70 + space) - 176] {
+                let plan = IslandGeometry(screen: screen, topInset: 32,
+                    leading: CGRect(x: screen.minX, y: 768, width: left, height: 32),
+                    trailing: CGRect(x: screen.minX + left + 176, y: 768, width: 600 - left - 176, height: 32),
+                    leftCount: 2, rightCount: 2, showMetrics: true)
+                #expect(plan.compactReach == min(space, 9))
+                #expect(plan.compactSurface.midX == plan.compact.midX)
+                #expect(screen.contains(plan.compactSurface))
+                #expect(plan.compactSurface.insetBy(dx: plan.compactReach, dy: 0) == plan.compact)
             }
         }
     }
@@ -51,14 +96,19 @@ import Testing
         model.islandInfo = L10n.text("UI.island.notched")
         try await NativeLayoutTests().draw(SettingsRoot(model: model), as: "CompactSettings",
                                            size: CGSize(width: 768, height: 600))
+        let saved = model.prefs.rightReadings
+        model.change { $0.leftReadings = []; $0.rightReadings = [] }
+        try await NativeLayoutTests().draw(SettingsRoot(model: model), as: "CompactEmpty",
+                                           size: CGSize(width: 768, height: 600))
         model.islandHasNotch = false
         model.islandInfo = L10n.text("UI.island.overlay")
         model.change {
             $0.island.allowWithoutNotch = true
-            $0.leftReadings = [.init(.battery, field: .supply), .init(.cpu)]
+            $0.leftReadings = [.init(.battery, field: .supply)]
+            $0.rightReadings = saved
             $0.show(.network, at: .island, false)
         }
-        #expect(model.prefs.islandReadings(\.rightReadings).map(\.field) == [.watts])
+        #expect(model.prefs.islandReadings(\.rightReadings).isEmpty)
         try await NativeLayoutTests().draw(SettingsRoot(model: model), as: "CompactSettingsHidden",
                                            size: CGSize(width: 914, height: 706), dark: false)
 
@@ -80,7 +130,12 @@ import Testing
         let right = model.prefs.rightReadings
         _ = add.accessibilityPerformPress?()
         try await Task.sleep(for: .milliseconds(90))
-        #expect(model.prefs.leftReadings.count == 3)
+        #expect(model.prefs.leftReadings.count == 2)
+        let updated = (host.accessibilityChildren() ?? []).map { $0 as AnyObject }
+        #expect(!updated.contains { $0.accessibilityLabel?() == name })
+        #expect(!updated.contains {
+            $0.accessibilityLabel?() == L10n.format("Settings.island.add", L10n.text("Settings.island.right"))
+        })
         #expect(model.prefs.rightReadings == right)
         #expect(!window.isVisible)
     }

@@ -41,17 +41,29 @@ public struct Preferences: Codable, Equatable, Sendable {
     private var rightExtra: [IslandContent]?
 
     public var leftReadings: [IslandContent] {
-        get { [island.left].compactMap { $0 } + (leftExtra ?? []) }
-        set { island.left = newValue.first; leftExtra = Self.extra(newValue) }
+        get { [island.left, leftExtra?.first].compactMap { $0 } }
+        set { island.left = newValue.first; leftExtra = Self.extra(newValue, previous: leftExtra) }
     }
 
     public var rightReadings: [IslandContent] {
-        get { [island.right].compactMap { $0 } + (rightExtra ?? []) }
-        set { island.right = newValue.first; rightExtra = Self.extra(newValue) }
+        get { [island.right, rightExtra?.first].compactMap { $0 } }
+        set { island.right = newValue.first; rightExtra = Self.extra(newValue, previous: rightExtra) }
     }
 
-    private static func extra(_ items: [IslandContent]) -> [IslandContent]? {
-        items.count > 1 ? Array(items.prefix(IslandPreferences.wingLimit).dropFirst()) : nil
+    // Daily 25 saved a third slot. Keep it for rollback without promoting
+    // it when a visible plugin is disabled. Explicit removal clears extras.
+    private static func extra(_ items: [IslandContent], previous: [IslandContent]?) -> [IslandContent]? {
+        guard items.count >= 2 else { return nil }
+        var extra = [items[1]]
+        if let previous, previous.count == 2 { extra.append(previous[1]) }
+        return extra
+    }
+
+    private static func normalizeWing(_ first: inout IslandContent?, _ extra: inout [IslandContent]?) {
+        guard let saved = extra else { return }
+        var valid = saved.prefix(2).compactMap(IslandPreferences.valid)
+        if first == nil && !valid.isEmpty { first = valid.removeFirst() }
+        extra = valid.isEmpty ? nil : valid
     }
 
     public var wipeDuration = WipeDuration.minute
@@ -303,8 +315,8 @@ public struct Preferences: Codable, Equatable, Sendable {
             }
         }
         island.normalize()
-        if leftExtra != nil { leftReadings = leftReadings.compactMap(IslandPreferences.valid) }
-        if rightExtra != nil { rightReadings = rightReadings.compactMap(IslandPreferences.valid) }
+        Self.normalizeWing(&island.left, &leftExtra)
+        Self.normalizeWing(&island.right, &rightExtra)
     }
 }
 

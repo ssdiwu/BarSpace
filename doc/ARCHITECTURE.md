@@ -24,6 +24,10 @@
 
 ## 界面刷新边界
 
+收起态用 [IslandGeometry](../Modules/Sources/BarSpaceCore/IslandGeometry.swift) 分开计算两侧内容和中央触发区。[被动读数窗口](../App/Island/IslandController.swift)与[设置预览](../App/Settings/IslandSettings.swift)共用 [IslandWings](../App/Island/IslandView.swift) 和 [外弯轮廓](../App/Island/Shoulder.swift)。只扩大绘制区域，读数窗口忽略鼠标。双侧无读数时仅显示中央触发区。旧版额外的第三项保留在偏好顶层，不参与当前布局。
+
+[设置窗口](../App/Settings/SettingsWindow.swift)根据程序坞偏好和窗口开闭状态请求宿主切换激活策略。最小化不等于关窗。设置内的返回只保存页内来源，关闭设置不重开原面板。
+
 设置窗口关闭、主动隐藏或最小化时，设置根视图保留页面选择、查询、筛选、合排草稿、缩放及待确认的插件导入，暂停装载实时页面。恢复时直接读共享快照。详情面板关闭时仍释放内容。菜单栏继续接收相同频率的数据，按实际显示的文字、趋势、进度及供电符号判断是否换图，保留独立的辅助功能值和位置检查。插件执行器通过退出通知结束等待，超过原有时限仍拒收结果。
 
 ## 责任与数据流

@@ -55,8 +55,7 @@ public struct IslandGeometry: Sendable, Equatable {
             let desired: CGFloat = switch count {
             case ...0: hasCamera ? 1 : 0
             case 1: hasCamera ? 32 : 55
-            case 2: 70
-            default: 116
+            default: 70
             }
             return min(desired, max(0, room))
         }

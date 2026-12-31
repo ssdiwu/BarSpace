@@ -6,7 +6,7 @@
 
 ## 更新依赖
 
-0.1.1 开发版直接链接 [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1)。SwiftPM 按 Package.resolved 固定源码版本，并校验官方二进制包。主程序内嵌框架，分享扩展和统计服务不链接。上游许可及所含依赖声明完整保存在 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。来源比对报告仅代表各自历史版本。未来 Mac App Store 版须移除 Sparkle 依赖并使用商店更新。
+应用主程序直接链接 [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1)。SwiftPM 按 Package.resolved 固定源码版本，并校验官方二进制包。主程序内嵌框架，分享扩展和统计服务不链接。上游许可及所含依赖声明完整保存在 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。来源比对报告仅代表各自历史版本。未来 Mac App Store 版须移除 Sparkle 依赖并使用商店更新。
 
 ## 栏间源码许可 1.1
 

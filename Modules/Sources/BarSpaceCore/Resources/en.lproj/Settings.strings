@@ -38,7 +38,7 @@
 "Settings.island.alertsNote" = "Only results are shown. Chat titles, messages, and file paths stay hidden.";
 "Settings.island.blank" = "Leave blank";
 "Settings.island.collapsed" = "When Collapsed";
-"Settings.island.collapsedNote" = "Leave either side blank or show up to three readings. Use + to add one and the item menu to remove it. Both sides let clicks through and move aside as the pointer approaches.";
+"Settings.island.collapsedNote" = "Leave either side blank or show up to two readings. Use + to add a second row and the item menu to remove it. Both sides let clicks through and move aside as the pointer approaches.";
 "Settings.island.add" = "Add a reading on the %@";
 "Settings.island.remove" = "Remove reading";
 "Settings.island.expanded" = "When Expanded";

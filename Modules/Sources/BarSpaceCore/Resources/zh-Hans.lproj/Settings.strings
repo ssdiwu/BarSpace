@@ -38,7 +38,7 @@
 "Settings.island.alertsNote" = "只显示结果，不出现聊天标题、正文或路径。";
 "Settings.island.blank" = "留空";
 "Settings.island.collapsed" = "收起时";
-"Settings.island.collapsedNote" = "每侧可留空或显示 1 至 3 个读数。点加号添加，从项目菜单移除。两侧点击透传，指针靠近时让出菜单栏。";
+"Settings.island.collapsedNote" = "每侧最多显示两个读数，也可留空。点加号添加第二行，从项目菜单移除。两侧点击透传，指针靠近时让出菜单栏。";
 "Settings.island.add" = "在%@添加读数";
 "Settings.island.remove" = "移除此读数";
 "Settings.island.expanded" = "展开内容";

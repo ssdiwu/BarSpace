@@ -277,7 +277,7 @@ public struct IslandPreferences: Codable, Equatable, Sendable {
     public var allowWithoutNotch = false
     public var left: IslandContent?
     public var right: IslandContent?
-    public static let wingLimit = 3
+    public static let wingLimit = 2
     public var onPowerChange = true
     public var onChargeLimit = true
     public var onCopySuccess = false

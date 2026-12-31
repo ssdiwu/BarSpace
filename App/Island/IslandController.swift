@@ -731,7 +731,7 @@ final class IslandTrackingView: NSView {
         // This check is part of the existing display refresh, only for opt-in wings.
         // Keep neither coordinates nor input history.
         let cursor = NSEvent.mouseLocation
-        if region.compact.insetBy(dx: -10, dy: -4).contains(cursor) && !region.trigger.contains(cursor) {
+        if region.compactSurface.insetBy(dx: -10, dy: -4).contains(cursor) && !region.trigger.contains(cursor) {
             if wings?.isVisible == true { wings?.orderOut(nil) }
             return
         }
@@ -755,7 +755,7 @@ final class IslandTrackingView: NSView {
             let v = NSHostingView(rootView: IslandWings(model: model, left: state.left, right: state.right, geometry: region))
             v.sizingOptions = []
             window.contentView = v
-            window.setFrame(region.compact, display: true)
+            window.setFrame(region.compactSurface, display: true)
             lastWings = region
             previousLeft = state.left
             previousRight = state.right

@@ -16,42 +16,30 @@ struct IslandWings: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            side(left, width: geometry.left, leading: true)
+            side(left, width: geometry.left)
             if geometry.notched {
                 Color.clear.frame(width: geometry.exclusion.width)
             } else {
                 Capsule().fill(.white.opacity(0.65)).frame(width: 22, height: 3)
                     .frame(width: geometry.exclusion.width)
             }
-            side(right, width: geometry.right, leading: false)
+            side(right, width: geometry.right)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.black, in: UnevenRoundedRectangle(bottomLeadingRadius: 11, bottomTrailingRadius: 11))
+        .padding(.horizontal, geometry.compactReach)
+        .background(.black, in: IslandOutline(reach: geometry.compactReach, bottomRadius: 11))
         .environment(\.colorScheme, .dark)
         .allowsHitTesting(false)
     }
 
-    private func side(_ items: [IslandContent], width: CGFloat, leading: Bool) -> some View {
+    private func side(_ items: [IslandContent], width: CGFloat) -> some View {
         Group {
             if items.count >= 2 {
-                let third = items.count == 3 ? min(51, width * 0.44) : 0
-                HStack(spacing: 0) {
-                    if leading, third > 0 { reading(items[2], width: third) }
-                    VStack(alignment: .leading, spacing: geometry.compact.height >= 30 ? 2 : 0) {
-                        row(items[0])
-                        row(items[1])
-                    }
-                    .padding(.horizontal, 4)
-                    .frame(width: max(0, width - third))
-                    .clipped()
-                    .overlay(alignment: leading ? .leading : .trailing) {
-                        if third > 0 {
-                            Color.white.opacity(0.25).frame(width: 0.5, height: 16)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    if !leading, third > 0 { reading(items[2], width: third) }
+                VStack(alignment: .leading, spacing: geometry.compact.height >= 30 ? 2 : 0) {
+                    row(items[0])
+                    row(items[1])
                 }
+                .padding(.horizontal, 4)
             } else if let item = items.first {
                 if geometry.notched {
                     reading(item, width: width)
