@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.6 (7) Daily</title>
+            <pubDate>Thu, 31 Dec 2026 14:29:28 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>29</sparkle:version>
+            <sparkle:shortVersionString>0.1.6 (7) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.6 (7) 每日版&lt;br&gt;菜单栏和灵动岛分别增加「字体与显示」。可调字体、字号、字重、等宽数字、图标大小、行间距和对齐。灵动岛还可调两侧宽度、图文间距和内边距。&lt;br&gt;下拉选择框内的文字统一居中。合排中即使只有一侧需要单位，两侧同名列也保持对齐。&lt;br&gt;从菜单栏或灵动岛打开详情时，收起的读数继续显示。点击另一行切换详情，再点同一行关闭。&lt;br&gt;CPU 详情保留四个温度来源。电池温度请在电池详情查看。&lt;br&gt;选择「安装并重启应用」可接续兼容版本的暂存和防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (7) Daily&lt;br&gt;Set fonts, sizes and alignment independently in Menu Bar and Dynamic Island. Choose equal or separate side widths, label spacing and padding.&lt;br&gt;Pop-up buttons center their selections. Stacked rows share the same column positions.&lt;br&gt;Keep island readings visible while viewing details. Click another row to switch or click the same row to dismiss.&lt;br&gt;Battery temperature stays in Battery. CPU retains four sources.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake on compatible builds. Quitting clears temporary items.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.29/BarSpace-0.1.6-daily.29.dmg" length="11815136" type="application/octet-stream" sparkle:edSignature="7Elv6YunwMArazeoaplLRCyVdV7WArgRDPM444RjjlbZy0tMRpGxffb+mcGSTVMIzsb9ES7zVj35geFwrp7HAg=="></enclosure>
+        </item>
+    <item>
             <title>0.1.6 (6) Daily</title>
             <pubDate>Thu, 31 Dec 2026 12:37:59 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -65,6 +75,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: B14/GOvDNEgcc/4OHr7j3JKqWYaghO270TZHvGvzka7NQFrGj+dlxnSGfQJfPXWsoFV2SV7seQbcAvzo+woQDw==
-length: 11242
+edSignature: 9PFx21Wn05ww0SrqAX1eeEnA+j4rB9LhVYzx6VQW+WyGg1uYPXHWYI6qQb7CIpJd9KcE2/bQc/JIfZ9AorrqDQ==
+length: 13321
 -->
