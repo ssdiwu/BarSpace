@@ -19,8 +19,8 @@
 
 | Channel | What you get |
 | --- | --- |
-| [Stable 0.1.6 · build 23](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6) | One reading per side, a shared background opacity control on macOS 26 or later and two-way clipboard scrolling. |
-| [Daily 0.1.6 (8) · build 30](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.30) | Set type and width separately for the [island and menu bar](doc/GETTING_STARTED.md#compact). Stacked selectors share the space evenly. Sliders and segmented controls line up. Keep readings visible while inspecting details. [CPU](doc/GETTING_STARTED.md#cpu) has four sources. Battery temperature stays in Battery. |
+| [Stable 0.1.7 · build 31](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.7) | Try [Quick Capture](doc/GETTING_STARTED.md#capture) and up to two clickable readings per side of the [island](doc/GETTING_STARTED.md#compact). Set fonts, widths and backgrounds separately for the menu bar and island. |
+| Daily channel | Select Daily in Settings → About. [Daily 30](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.30) users also receive 0.1.7. Both builds share the same product code. Your channel selection stays in place. |
 
 [Update safely](doc/GETTING_STARTED.md#updates) · [Island and Dock](doc/GETTING_STARTED.md#compact) · [Backgrounds](doc/GETTING_STARTED.md#backgrounds) · [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility) · [Release history](CHANGELOG.md)
 
@@ -53,7 +53,7 @@ BarSpace includes five system monitors. In **Settings → Plugins → All**, you
 | [Sleep Mode](doc/GETTING_STARTED.md#awake) | Keep a task running with the lid open while the display sleeps, or keep the display on. |
 | [Cleaning Mode](doc/GETTING_STARTED.md#cleaning) | Temporarily block keyboard and pointer input. Hold Esc for three seconds to exit early. |
 
-Since [Daily 0.1.6 (5)](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.27), BarSpace has included [Quick Capture](doc/GETTING_STARTED.md#capture) by [RexYoung000](https://github.com/RexYoung000) ([PR #4](https://github.com/ssdiwu/BarSpace/pull/4)). Enable it under **Native contributions** and set a shortcut to capture, annotate, copy or save a PNG. It’s off by default with no shortcut assigned.
+BarSpace 0.1.7 Stable includes [Quick Capture](doc/GETTING_STARTED.md#capture) by [RexYoung000](https://github.com/RexYoung000) ([PR #4](https://github.com/ssdiwu/BarSpace/pull/4)). Enable it under **Native contributions** and set a shortcut to capture, annotate, copy or save a PNG. It’s off by default with no shortcut assigned.
 
 **Can I install my own plugin?** Choose **Settings → Plugins → Add Plugin** to install a local JavaScript folder or export the [World Clock example](Examples/WorldClock). Change a city and reload without rebuilding BarSpace. [Build your first plugin](doc/PLUGIN_DEVELOPMENT.md) · [简体中文](doc/PLUGIN_DEVELOPMENT-zh.md).
 

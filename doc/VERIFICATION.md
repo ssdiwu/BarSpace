@@ -1,5 +1,9 @@
 # 源码预览的验证范围
 
+## 0.1.7 (1) 稳定版 · 全局 31
+
+产品代码和测试沿用[每日版 30](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.30)。发行差异限于版本配置与说明。按[验收清单](../spec/ACCEPTANCE.md)复查双语设置、两行读数、详情交互、截图和存放栏，核对[更新](../spec/PRODUCT.md)中的稳定通道与每日通道接续。检查发布包时核对应用与分享扩展的版本及签名、DMG、公证和两处签名清单。离屏测试不覆盖实体多屏、用户授权、真人读屏或实际安装。
+
 ## 0.1.6 (8) 每日版 · 全局 30
 
 [下拉选择与合排](../Verification/NativeTests/CenteredPickerTests.swift)核对项目、标识、读数和单位的宽度、两组表头、草稿与单项选择。[字体与显示](../Verification/NativeTests/ReadingSettingsTests.swift)在 480、638 和 790 pt 内容宽度下核对两页实际分段按钮与滑块边界、焦点、选中值和逐项还原。使用离屏窗口和合成读数。实体键盘、真人读屏和实际安装仍需日用验证。

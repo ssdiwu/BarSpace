@@ -12,7 +12,7 @@
 
 **No window appeared?** BarSpace starts in the menu bar. Open **栏间** again from Applications to bring up Settings. You can also right-click a reading and choose **Settings**.
 
-**[Daily 0.1.6 (8) · build 30](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.30)** lets you adjust the type and width on each surface separately. Stable 0.1.6 (build 23) offers one reading per side, shared opacity down to 30% and no separate frost control. The island, CPU temperature, Dock and background settings below apply to Daily. If you manually return to Daily 28 and save settings, it caps menu bar label spacing of 7 or 8 pt at 6 pt.
+This guide covers **[Stable 0.1.7 (build 31)](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.7)**. Upgrading from Stable 0.1.6 adds a second reading on each side, independent display settings and [Quick Capture](#capture). Daily 30 users keep the same features and settings. Manually returning to Daily 28 and saving settings limits menu bar label spacing of 7 or 8 pt to 6 pt.
 
 <a id="compact"></a>
 ## Island readings and the Settings window
@@ -80,7 +80,7 @@ On displays without a notch, enable the floating panel in **Settings → Dynamic
 <a id="capture"></a>
 ## Quick Capture
 
-Since Daily 0.1.6 (5), BarSpace has included Quick Capture by [RexYoung000](https://github.com/RexYoung000) ([PR #4](https://github.com/ssdiwu/BarSpace/pull/4)). No separate installation is needed. Stable 0.1.6 does not include it. [Menu bar icon storage #5](https://github.com/ssdiwu/BarSpace/issues/5) is a separate proposal.
+BarSpace 0.1.7 Stable includes Quick Capture by [RexYoung000](https://github.com/RexYoung000) ([PR #4](https://github.com/ssdiwu/BarSpace/pull/4)). No separate installation is needed. [Menu bar icon storage #5](https://github.com/ssdiwu/BarSpace/issues/5) is a separate proposal.
 
 1. Open **Settings → Plugins → Native contributions → Quick Capture**. The plugin is off by default and has no preset shortcut. Turn it on, click **Set shortcut** and hold ⌘, ⌃ or ⌥ while pressing a letter or digit. If the shortcut is taken, choose another.
 2. The first time you use the shortcut, allow Screen Recording for BarSpace when prompted. If needed, grant access in **System Settings → Privacy & Security** and try again. Click a window or drag across part of one display.

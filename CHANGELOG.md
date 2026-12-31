@@ -1,5 +1,23 @@
 # BarSpace · 栏间
 
+## 0.1.7 Stable · 稳定版 · 31
+
+### 从 0.1.6 稳定版升级
+
+- **[快速截图与标注](doc/GETTING_STARTED-zh.md#capture)**　感谢 [RexYoung000](https://github.com/RexYoung000) 贡献的[原生插件](https://github.com/ssdiwu/BarSpace/pull/4)。启用后自定快捷键，框选或点选窗口，标注后可直接粘贴，也可另存 PNG 或同时加入存放栏。默认关闭。短时间连续截图偶尔会超时。
+- **灵动岛**　每侧最多两行。点读数打开详情，换行切换，再点同一行关闭。打开普通详情时保留收起的读数。可以选用电池双环或开启菜单避让。
+- **外观与设置**　菜单栏与灵动岛分别设置字体、宽度与间距。合排选择框优先等宽。macOS 26 及以上可分别设置两处背景的不透明度与磨砂度。程序坞图标可随设置窗口显隐。
+- **CPU 温度**　可查看测点均温、最高测点、近 30 秒均温或 AirPort 附近温度，查看温度趋势和系统热状态。电池温度在电池详情查看。
+
+### Upgrading from Stable 0.1.6
+
+- **[Quick Capture](doc/GETTING_STARTED.md#capture)** by [RexYoung000](https://github.com/ssdiwu/BarSpace/pull/4) adds capture, annotation, copy, PNG export and optional Shelf storage. Enable the plugin and set a shortcut to get started. Rapid captures can occasionally time out.
+- **Dynamic Island** supports two readings per side. Click a row to inspect it, another to switch or the same row to close. Compact readings stay visible while details are open. Choose a battery dial or enable Yield to Menu Bar.
+- **Appearance** now has separate font, width and spacing settings for each surface. Stacked selectors share space evenly where possible. On macOS 26 and later, adjust opacity and frost independently for each background. The Dock icon can follow the Settings window.
+- **CPU** offers sensor average, hottest sensor, 30-second average and AirPort readings, plus a temperature trend and system thermal state. Battery temperature stays in Battery.
+
+与每日版 30 使用相同的产品代码，保留已选更新通道。Daily 30 users keep the same product code and their selected update channel.
+
 ## 0.1.6 (8) Daily · 每日版 · 30
 
 - Menu Bar and Dynamic Island now share aligned settings. Stacked selectors split available space evenly, with extra room for long labels. Item Style uses a consistent selector width.
