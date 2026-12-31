@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.6 (8) Daily</title>
+            <pubDate>Thu, 31 Dec 2026 16:12:50 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>30</sparkle:version>
+            <sparkle:shortVersionString>0.1.6 (8) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.6 (8) 每日版&lt;br&gt;菜单栏和灵动岛的「上下合排」会均分选择框宽度，较长的名称按需要加宽。「单项样式」中的选择框也已对齐。&lt;br&gt;「显示与排序」里的字体、字重、内容对齐和网速宽度共用左右边界。滑块、数值和还原箭头分别对齐。&lt;br&gt;点击间距旁的箭头可单独还原该项。点击菜单栏总宽度旁的箭头可收至最紧凑。&lt;br&gt;选择「安装并重启应用」可接续兼容版本的暂存和防休眠。普通退出会清空暂存。&lt;br&gt;&lt;br&gt;BarSpace 0.1.6 (8) Daily&lt;br&gt;Stacked selectors share space evenly on the menu bar and Dynamic Island settings pages. Long labels get extra space when needed. Item Style selectors now have a consistent width.&lt;br&gt;In Display &amp;amp; Order, the segmented controls line up. Sliders, values and reset arrows share columns.&lt;br&gt;Reset one spacing value at a time. Use the arrow beside total width to fit the menu bar to its contents.&lt;br&gt;Choose Install and Relaunch to keep temporary items and Keep Awake on compatible builds. Quitting clears temporary items.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.6-daily.30/BarSpace-0.1.6-daily.30.dmg" length="11795505" type="application/octet-stream" sparkle:edSignature="9IfeaqX6w732I9F6Jipz0EIvTPmwvywzWAJ/oNxv6SyBlJ6SjLtb8SxN99c9aAycuqKpRD4zzQB8M+lE8yOgDg=="></enclosure>
+        </item>
+    <item>
             <title>0.1.6 (7) Daily</title>
             <pubDate>Thu, 31 Dec 2026 14:29:28 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -75,6 +85,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 9PFx21Wn05ww0SrqAX1eeEnA+j4rB9LhVYzx6VQW+WyGg1uYPXHWYI6qQb7CIpJd9KcE2/bQc/JIfZ9AorrqDQ==
-length: 13321
+edSignature: Gjav3EZs/Qrxcf+FxGVh25GMSPPE15mYT/FR7gvR6cfGIndv9BkEIwLwWHaMGpfV7NgcQWhNk9RvhM7xRE+lBw==
+length: 15240
 -->
