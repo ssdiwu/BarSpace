@@ -20,7 +20,7 @@
 | 通道 | 主要区别 |
 | --- | --- |
 | [稳定版 0.1.7 · 全局 31](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.7) | 新增[快速截图与标注](doc/GETTING_STARTED-zh.md#capture)。[灵动岛](doc/GETTING_STARTED-zh.md#compact)每侧最多显示两行，点击读数打开详情。菜单栏与灵动岛可分别设字体、宽度和背景。 |
-| 每日版通道 | 在「设置 → 关于」选择。已安装[每日版 30](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.6-daily.30)的用户也会收到 0.1.7。两版使用相同的产品代码，原通道选择保留。 |
+| [每日版 32](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.7-daily.32) | 在「设置 → 关于」选择每日版。新增「接口与线材」，默认关闭。 |
 
 [安全升级](doc/GETTING_STARTED-zh.md#updates) · [灵动岛和程序坞](doc/GETTING_STARTED-zh.md#compact) · [背景与磨砂](doc/GETTING_STARTED-zh.md#backgrounds) · [插件兼容](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility) · [历版更新](CHANGELOG.md)
 
@@ -44,12 +44,13 @@
 
 ## 选择插件
 
-栏间内置五项系统监测。进入「设置 → 插件 → 全部」，可以分别启停四个官方可选插件。
+栏间内置五项系统监测。进入「设置 → 插件 → 全部」，可以分别启停官方可选插件。
 
 | 插件 | 怎么用 |
 | --- | --- |
 | [剪贴板](doc/GETTING_STARTED-zh.md#shelf) | 选择自动记录或手动暂存，固定常用内容后仍可在最近复制里找到。 |
 | [微信复制](doc/GETTING_STARTED-zh.md#wechat) | 主动分享选中的消息与附件，切到目标应用粘贴一个 ZIP。 |
+| [接口与线材](doc/GETTING_STARTED-zh.md#cables) · 每日版 32 | 查看每个 USB-C 连接的供电档位、USB 速率、视频带宽和线材标称。 |
 | [睡眠模式](doc/GETTING_STARTED-zh.md#awake) | 保持开盖，让任务在熄屏后继续运行，也可以让屏幕常亮。 |
 | [擦拭模式](doc/GETTING_STARTED-zh.md#cleaning) | 临时屏蔽键盘和指针输入，连续按住 Esc 三秒可提前退出。 |
 

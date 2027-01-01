@@ -411,7 +411,11 @@ struct IslandView: View {
                     .padding(.top, geometry.notched ? geometry.headerHeight : 0)
                     .padding(.bottom, 4)
                 } else if case .notice(let info) = state.phase {
-                    Button { state.dismiss?() } label: {
+                    Button {
+                        if case .cable = info, info.allowed(in: model.prefs) {
+                            state.jump?(.detail(.cables))
+                        } else { state.dismiss?() }
+                    } label: {
                         HStack(spacing: 9) {
                             Image(systemName: info.symbol)
                                 .font(.system(size: 15, weight: .semibold))
@@ -547,6 +551,12 @@ struct IslandShortcuts: View {
                 .foregroundStyle(retry ? Color.orange : (running ? Color.mint : Color.white.opacity(0.86)))
                 .disabled(model.awake.requestingDisplaySleep && !model.awake.needsStop)
                 .accessibilityLabel(hint).help(hint)
+            }
+            if model.prefs.action(.cables, at: .island) == .details {
+                SmallIcon(PluginID.cables.title, PluginID.cables.symbol, size: 14) {
+                    guard model.prefs.action(.cables, at: .island) == .details else { return }
+                    state.jump?(.detail(.cables))
+                }.help(PluginID.cables.title)
             }
             Spacer(minLength: 0)
             SmallIcon(L10n.text("UI.island.settings"), "gearshape", size: 13) { model.go(.island) }

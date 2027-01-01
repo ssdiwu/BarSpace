@@ -1,7 +1,7 @@
 import Foundation
 
 public enum PluginID: String, CaseIterable, Codable, Identifiable, Sendable {
-    case cpu, memory, disk, network, battery, wechat, wipe, shelf, awake, screenshot
+    case cpu, memory, disk, network, battery, wechat, wipe, shelf, awake, screenshot, cables
 
     public var id: Self { self }
     public var manifest: PluginManifest { PluginCatalog.manifest(self) }
@@ -11,7 +11,7 @@ public enum PluginID: String, CaseIterable, Codable, Identifiable, Sendable {
     public var origin: PluginOrigin {
         switch self {
         case .cpu, .memory, .disk, .network, .battery: .system
-        case .wechat, .wipe, .shelf, .awake: .official
+        case .wechat, .wipe, .shelf, .awake, .cables: .official
         case .screenshot: .contributed
         }
     }
@@ -187,6 +187,15 @@ public enum PluginCatalog {
                             .init(.contextMenu, .shelf, visibility: .shortcuts),
                             .init(.generalSettings, .settings)
                            ], requirements: [.clipboardAccess])
+        case .cables:
+            PluginManifest(id, L10n.text("Cable.title"), L10n.text("Cable.subtitle"), "cable.connector",
+                           kind: .action, entries: [
+                            .init(.shortcuts, .details, visibility: .shortcuts),
+                            .init(.contextMenu, .details, visibility: .shortcuts),
+                            .init(.menu, .details, visibility: .menu),
+                            .init(.island, .details, visibility: .island),
+                            .init(.generalSettings, .settings)
+                           ], hidden: [.menu], enabledByDefault: false)
         case .screenshot:
             PluginManifest(id, L10n.text("Capture.title"), L10n.text("Capture.subtitle"), "camera.viewfinder",
                            kind: .action, entries: [

@@ -77,7 +77,7 @@ struct LayoutTests {
     @Test func manifest() {
         #expect(PluginID.metrics.count == 5)
         #expect(PluginCatalog.all.filter { $0.origin == .system }.map(\.id) == [.cpu, .memory, .disk, .network, .battery])
-        #expect(Set(PluginCatalog.all.filter { $0.origin == .official }.map(\.id)) == [.wechat, .wipe, .shelf, .awake])
+        #expect(Set(PluginCatalog.all.filter { $0.origin == .official }.map(\.id)) == [.wechat, .wipe, .shelf, .awake, .cables])
         #expect(Set(PluginCatalog.all.flatMap(\.fields)) == Set(Field.allCases))
         var prefs = Preferences()
         #expect(prefs.menuColumns == [.pair(.init(.cpu,.memory)), .single(.network), .single(.battery)])

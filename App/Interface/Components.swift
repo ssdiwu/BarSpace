@@ -12,6 +12,14 @@ import BarSpaceCore
 }
 
 extension PluginID {
+    var shortcutTitle: String {
+        switch self {
+        case .awake: L10n.text("Awake.short")
+        case .shelf: L10n.text("Shelf.short")
+        case .cables: L10n.text("Cable.short")
+        default: title
+        }
+    }
     var tint: Color {
         switch self {
         case .cpu: Color(nsColor: .systemBlue)
@@ -23,6 +31,7 @@ extension PluginID {
         case .wipe: Color(nsColor: .systemIndigo)
         case .shelf: Color(nsColor: .systemTeal)
         case .screenshot: Color(nsColor: .systemBlue)
+        case .cables: Color(nsColor: .systemTeal)
         case .awake: Color(nsColor: .systemOrange)
         }
     }

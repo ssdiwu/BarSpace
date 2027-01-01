@@ -108,6 +108,16 @@ The 50 items share 1 GB of local storage. Oldest unpinned items expire first. Cl
 
 BarSpace only receives what WeChat shares. It cannot recover omitted attachments from your conversations. For a permanent copy, paste the ZIP into a Finder folder before the temporary copy expires.
 
+<a id="cables"></a>
+## Ports & Cables · Daily 32
+
+Search for USB-C in Settings → Plugins → All. Enable Ports & Cables and choose View connections. You can also open Ports from a panel, the context menu or the expanded island. A persistent menu icon and clickable connection alerts are opt-in.
+
+- Each USB-C port has its own fixed power profiles, USB link and DisplayPort link. A display can occupy all four high-speed lanes while USB 2 remains available separately. Link rates do not measure file transfer throughput.
+- The selected profile belongs to the port. The Mac’s PD limit and live input come from battery monitoring and may belong to a different power source. Turning off the Battery monitor leaves port details available.
+- Cable ratings come from supported electronic markings. Information may be incomplete with an open cable end, active cables, hubs or some Macs. Connect the other end and refresh. An unknown rating does not imply a faulty cable.
+- The tool reads local information without saving device history. Closing the panel stops observation unless connection alerts are on.
+
 <a id="awake"></a>
 ## Keep a task running while the screen sleeps
 

@@ -259,6 +259,23 @@ struct PluginDetail: View {
                 }
             }.disabled(!enabled || model.recoveryRequired)
         }
+        if id == .cables {
+            SettingSection(L10n.text("Settings.plugins.locations"), note: L10n.text("Cable.privacy")) {
+                ForEach(places) { place in
+                    if place != places.first { Divider() }
+                    SwitchLine(place.title, value: model.shown(id, place))
+                }
+                Divider()
+                SwitchLine(L10n.text("Cable.notify"), note: L10n.text("Cable.notifyHint"),
+                           value: model.binding(\.cableNotices))
+                    .disabled(model.prefs.action(.cables, at: .island) == nil)
+                Divider()
+                JumpRow(text: L10n.text("Cable.open"), symbol: id.symbol) {
+                    guard model.prefs.isEnabled(.cables) else { return }
+                    model.reveal(.detail(.cables))
+                }.padding(.vertical, 6)
+            }.disabled(!enabled || model.recoveryRequired)
+        }
         if id == .screenshot {
             SettingSection(note: L10n.text("Capture.privacy")) {
                 ScreenshotSettings(controller: model.screenshot).disabled(!enabled || model.recoveryRequired)

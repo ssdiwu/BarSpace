@@ -1,5 +1,11 @@
 # BarSpace · 栏间
 
+## 0.1.7 (2) Daily · 每日版 · 32
+
+- [接口与线材](doc/GETTING_STARTED-zh.md#cables)　默认关闭。按 USB-C 端口查看供电档位、USB 速率与 DP 视频带宽。线材标称来自可识别的电子标记。整机协商上限与实时外接输入分开显示。
+- 菜单栏和灵动岛可选入口，接入提示单独开启。读不到标称或无法确认端口时保留未知。
+- [Ports & Cables](doc/GETTING_STARTED.md#cables) is off by default. Review per-port power profiles and USB and DP links, with reported cable ratings separate from Mac power readings. Connection alerts are optional.
+
 ## 0.1.7 Stable · 稳定版 · 31
 
 ### 从 0.1.6 稳定版升级

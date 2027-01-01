@@ -115,3 +115,7 @@
 - 温度、供电和部分状态需要系统服务及硬件提供数据。温度读数只表示当前可用传感器，不做设备诊断。电池健康使用本地系统报告，健康百分比和条件可独立缺失。应用无后台充放电任务。
 - 擦拭的真实键鼠及手势覆盖范围取决于系统事件投递。界面说明限制并在异常时停止。内屏、外接设备及系统保留操作须按 [验收清单](../spec/ACCEPTANCE.md) 分开核对。
 - 当前本机签名、系统私有接口、商店要求与参考工程的授权分别核对。见[来源与分发](SOURCES_AND_DISTRIBUTION.md)。
+
+## USB-C 只读快照
+
+[CablePorts](../Modules/Sources/BarSpaceSystem/CablePorts.swift) 以 IOKit 端口子树为范围，按需读取字段。设备的 USB 速率还需上游端口路径及设备标识同时吻合。仅将 SOP′ 字传入 [CableIdentity](../Modules/Sources/BarSpaceCore/CableIdentity.swift)。整机读数沿用电池采样，不按档位数值猜测供电口。[CableMonitor](../App/Cables/CableMonitor.swift) 在主队列接收设备匹配与移除事件，合并后异步读取，失效结果不回写。旧版偏好把新插件作为顶层字段保留。

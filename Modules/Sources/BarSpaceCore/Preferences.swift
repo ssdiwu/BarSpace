@@ -116,6 +116,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         }
     }
 
+    public var cableNotices = false
     public var wipeDuration = WipeDuration.minute
     public var awakeMode = AwakeMode.system
     /// Only an explicit zero means until stopped manually. Preserve out-of-range
@@ -130,7 +131,7 @@ public struct Preferences: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case appearance, panelOpacity, islandOpacity, panelFrost, islandFrost, islandFadeDepth, dock
-        case plugins, screenshotEnabled
+        case plugins, screenshotEnabled, cableTool, cableNotices
         case menuAppearance, islandAppearance, islandSizing
         case order, pairs, singles, lines, gap, markGap, usagePeriod, networkWidth, extraWidth
         case island, leftExtra, rightExtra, islandStyles
@@ -170,6 +171,9 @@ public struct Preferences: Codable, Equatable, Sendable {
         if cpuTrendTemperature { try c.encode(true, forKey: .cpuTrendTemperature) }
         var entries = plugins
         let screenshot = entries.removeValue(forKey: .screenshot)
+        // v1 readers reject unfamiliar plugin IDs but preserve new top-level fields.
+        try c.encodeIfPresent(entries.removeValue(forKey: .cables), forKey: .cableTool)
+        if cableNotices { try c.encode(true, forKey: .cableNotices) }
         try c.encode(entries, forKey: .plugins)
         try c.encodeIfPresent(screenshot?.enabled, forKey: .screenshotEnabled)
         try c.encode(order, forKey: .order)
@@ -242,6 +246,13 @@ public struct Preferences: Codable, Equatable, Sendable {
                 throw CocoaError(.fileReadUnsupportedScheme)
             }
         }
+        if c.contains(.cableTool) {
+            guard !c.contains(.plugins) || plugins[.cables] == nil else {
+                throw CocoaError(.fileReadUnsupportedScheme)
+            }
+            plugins[.cables] = try c.decode(PluginPreferences.self, forKey: .cableTool)
+        }
+        if c.contains(.cableNotices) { cableNotices = try c.decode(Bool.self, forKey: .cableNotices) }
         if c.contains(.screenshotEnabled) {
             setEnabled(.screenshot, try c.decode(Bool.self, forKey: .screenshotEnabled))
         }
@@ -605,6 +616,7 @@ public struct PreferencesFile: Codable, Sendable {
             "menuAppearance": reading, "islandAppearance": reading,
             "islandSizing": .object(["equalWidth": .leaf, "leftWidth": .leaf, "rightWidth": .leaf,
                                      "padding": .leaf, "markGap": .leaf, "networkWidth": .leaf]),
+            "cableTool": .object(["enabled": .leaf, "locations": .leaf]),
             "plugins": .pluginMap(.object(["enabled": .leaf, "locations": .leaf]), metricsOnly: false),
             "lines": .pluginMap(.object(["mark": .leaf, "field": .leaf, "unit": .leaf]), metricsOnly: true),
             "singles": .pluginMap(.object(["mark": .leaf, "first": .leaf, "second": .leaf, "vertically": .leaf,

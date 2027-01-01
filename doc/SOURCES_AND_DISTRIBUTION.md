@@ -31,3 +31,7 @@
 ## 渠道边界
 
 源码预览仅供按许可构建和协作。开发版宿主尚未启用 App Sandbox，并使用系统私有接口。Mac App Store 付费发行是后续目标。商店版须独立评估系统接口、主程序与后台计量服务的沙盒和共享存储、用户同意、插件及隐私要求。官方平台收录的第三方插件免费使用。
+
+## USB-C 资料
+
+接口与线材参考 [USB-IF 供电说明](https://www.usb.org/usb-charger-pd)、[VESA 通道分配](https://www.displayport.org/pr/vesa-brings-displayport-new-usb-type-c-connector/)、[WhatCable](https://github.com/darrylmorley/whatcable)（核心 MIT，部分组件另有许可）与 [CableScope](https://github.com/tzzs/cablescope)（MIT）的数据来源说明。独立实现解析和界面，未引入第三方代码、标识库、二进制或额外运行时。

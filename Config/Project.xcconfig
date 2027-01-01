@@ -14,9 +14,9 @@ BARSPACE_GROUP =
 BARSPACE_HOST_PERMISSIONS =
 BARSPACE_SHARE_PERMISSIONS = Config/ShareStandalone.entitlements
 MARKETING_VERSION = 0.1.7
-CURRENT_PROJECT_VERSION = 31
-BARSPACE_BUILD_TRACK = stable
-BARSPACE_BUILD_ITERATION = 1
+CURRENT_PROJECT_VERSION = 32
+BARSPACE_BUILD_TRACK = daily
+BARSPACE_BUILD_ITERATION = 2
 // Opt in only for distribution builds. No update checks on a development copy.
 BARSPACE_UPDATE_CHANNEL =
 BARSPACE_UPDATE_FEED = https:/$()/github.com/ssdiwu/BarSpace/releases/latest/download/appcast.xml

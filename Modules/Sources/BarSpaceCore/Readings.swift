@@ -296,7 +296,7 @@ public struct Readings: Equatable, Sendable {
         case .battery:
             battery = BatteryInfo()
             batteryTemperatureSampledAt = nil
-        case .wechat, .wipe, .shelf, .awake, .screenshot: break
+        case .wechat, .wipe, .shelf, .awake, .screenshot, .cables: break
         }
     }
 

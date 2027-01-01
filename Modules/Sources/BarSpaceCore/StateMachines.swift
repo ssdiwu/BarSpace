@@ -101,6 +101,7 @@ public enum ChargeTransaction {
 public enum IslandNotice: Equatable, Sendable {
     case powerConnected(Int?)
     case negotiatedPower(AdapterContract)
+    case cable(Int)
     case powerDisconnected(Int?)
     case reachedLimit(Int)
     case copied
@@ -109,11 +110,13 @@ public enum IslandNotice: Equatable, Sendable {
     public var plugin: PluginID {
         switch self {
         case .powerConnected, .negotiatedPower, .powerDisconnected, .reachedLimit: .battery
+        case .cable: .cables
         case .copied, .copyFailed: .wechat
         }
     }
     public var symbol: String {
         switch self {
+        case .cable: PluginID.cables.symbol
         case .powerConnected, .negotiatedPower: "bolt.fill"
         case .powerDisconnected: "battery.50percent"
         case .reachedLimit: "checkmark.circle.fill"
@@ -123,6 +126,7 @@ public enum IslandNotice: Equatable, Sendable {
     }
     public var title: String {
         switch self {
+        case .cable(let port): L10n.format("Cable.connected", port)
         case .powerConnected(let w):
             w.map { L10n.format("Core.notice.connectedWatts", $0) }
                 ?? L10n.text("Core.notice.connected")
@@ -142,6 +146,7 @@ public enum IslandNotice: Equatable, Sendable {
         switch self {
         case .powerConnected, .negotiatedPower, .powerDisconnected: return prefs.island.onPowerChange
         case .reachedLimit: return prefs.island.onChargeLimit
+        case .cable: return prefs.cableNotices
         case .copied: return prefs.island.onCopySuccess
         case .copyFailed: return prefs.island.onCopyFailure
         }

@@ -14,7 +14,8 @@ import BarSpaceCore
             (.disk, "硬盘", "hard drive"), (.network, "网速", "network speed"),
             (.battery, "电池健康", "wattage"), (.wipe, "清屏", "keyboard lock"),
             (.wechat, "聊天记录", "chat history"), (.shelf, "剪贴板", "clipboard"),
-            (.awake, "防休眠", "keep awake"), (.screenshot, "打码", "redact")
+            (.awake, "防休眠", "keep awake"), (.screenshot, "打码", "redact"),
+            (.cables, "线材", "USB-C")
         ]
         for (id, zh, en) in cases {
             let term = expectedLabel(zh, en)

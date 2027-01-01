@@ -148,6 +148,7 @@ struct PanelView: View {
                 case .overview: OverviewView(model: model)
                 case .detail(.wipe): WipePicker(model: model)
                 case .detail(.shelf): ShelfView(model: model)
+                case .detail(.cables): CablePanel(model: model)
                 case .detail(.awake): AwakeControls(model: model)
                 case .detail(.wechat):
                     JumpRow(text: L10n.format("UI.panel.pluginSettings", PluginID.wechat.title), symbol: "doc.on.clipboard") { model.go(.plugin(.wechat)) }
@@ -162,8 +163,9 @@ struct PanelView: View {
                 ForEach(model.prefs.tools(at: .shortcuts).filter { $0 != route.plugin }) { id in
                     Button { model.openTool(id, at: .shortcuts) } label: {
                         let active = id == .awake && model.awake.running
-                        Label(id == .awake ? L10n.text("Awake.short") : (id == .shelf ? L10n.text("Shelf.short") : id.title),
+                        Label(id.shortcutTitle,
                               systemImage: id == .awake ? model.awake.state.symbol : id.symbol)
+                            .labelStyle(.titleAndIcon)
                             .lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 5).frame(height: 25)
                             .foregroundStyle(active ? Color.accentColor : .secondary)
                             .accessibilityLabel(id == .awake ? id.title + " · " + model.awake.state.label : id.title)

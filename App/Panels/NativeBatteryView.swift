@@ -186,7 +186,7 @@ import BarSpaceCore
         let tools = model.prefs.tools(at: .shortcuts).filter { $0 != .battery }
         var x: CGFloat = 10
         for (i, id) in tools.enumerated() {
-            let label = id == .awake ? L10n.text("Awake.short") : id == .shelf ? L10n.text("Shelf.short") : id.title
+            let label = id.shortcutTitle
             let ideal = width(label, 12) + 32
             let w = min(ideal, (390 - gearWidth - x) / CGFloat(tools.count - i) - 5)
             guard w >= ideal * 0.85 else { return false }

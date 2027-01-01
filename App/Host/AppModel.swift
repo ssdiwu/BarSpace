@@ -97,7 +97,9 @@ extension AppActions {
     var settingsBack: SettingsPage?
     var editMetric = PluginID.cpu
     var menuEditor = MenuEditor.order
-    var panel: PanelRoute?
+    var panel: PanelRoute? {
+        didSet { if oldValue != panel { syncCables(opening: panel == .detail(.cables)) } }
+    }
     var statusConstrained = false
     var islandInfo = L10n.text("UI.island.detecting")
     var islandExpanded = false
@@ -111,6 +113,16 @@ extension AppActions {
         storageConfirmation: { [weak self] in self?.shelf.screenshotConfirmation }
     ) { [weak self] in
         self?.openTool(.screenshot, at: .hotKey)
+    }
+
+    let cables = CableMonitor()
+
+    private func syncCables(opening: Bool = false) {
+        let enabled = !testing && !recoveryRequired && phase == .running && prefs.isEnabled(.cables)
+        let notices = enabled && prefs.cableNotices && prefs.action(.cables, at: .island) == .details
+        let present: (IslandNotice) -> Void = { [weak self] in self?.actions?.notice($0) }
+        cables.configure(active: enabled && (panel == .detail(.cables) || notices),
+                         notify: notices ? present : nil, opening: opening)
     }
 
     private func syncScreenshot() {
@@ -210,6 +222,7 @@ extension AppActions {
         guard phase == .idle else { return }
         phase = .running
         syncScreenshot()
+        syncCables()
         refreshClipboard()
         if !testing {
             Task { [weak self] in
@@ -228,6 +241,7 @@ extension AppActions {
         guard phase != .stopped else { return }
         phase = .stopped
         syncScreenshot()
+        syncCables()
         community.stop()
         handoff?.cancel()
         revision &+= 1
@@ -244,6 +258,7 @@ extension AppActions {
         guard phase == .running || (phase == .suspended && self.displayOnly != displayOnly) else { return }
         phase = .suspended
         syncScreenshot()
+        syncCables()
         shelf.stopRecording()
         community.stop()
         self.displayOnly = displayOnly
@@ -259,6 +274,7 @@ extension AppActions {
         guard phase == .suspended else { return }
         phase = .running
         syncScreenshot()
+        syncCables()
         refreshClipboard()
         community.start()
         displayOnly = false
@@ -574,6 +590,9 @@ extension AppActions {
         guard prefs.isEnabled(plugin) else { return .off }
         if let reason = readings.unavailable[plugin] { return .limited(reason) }
         switch plugin {
+        case .cables:
+            if cables.failed { return .limited(L10n.text("Cable.unavailable")) }
+            if cables.enabled && !cables.monitoring { return .limited(L10n.text("Cable.manual")) }
         case .screenshot: return screenshot.status
         case .awake:
             if let reason = awake.failureText { return .failed(reason) }
@@ -611,6 +630,7 @@ extension AppActions {
         }
         prefs = value
         syncScreenshot()
+        syncCables()
         if !value.isEnabled(.awake) || previous.awakeMinutes != value.awakeMinutes {
             awakeDraft = nil
             awake.validateDuration(value.hasValidAwakeDuration)
@@ -669,6 +689,7 @@ extension AppActions {
             try repository.recover(prefs)
             recoveryRequired = false
             syncScreenshot()
+            syncCables()
             refreshClipboard()
             pendingSave = false
             errorMessage = nil
