@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.7 (2) Daily</title>
+            <pubDate>Fri, 01 Jan 2027 15:29:28 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>32</sparkle:version>
+            <sparkle:shortVersionString>0.1.7 (2) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.7 (2) 每日版 · 全局 32&lt;br&gt;新增「接口与线材」，默认关闭。在「设置 → 插件 → 全部」搜索 USB-C，开启后点「查看当前连接」。&lt;br&gt;分端口显示供电档位、USB 数据速率及 DisplayPort 链路带宽。整机协商上限与实时输入单独显示。&lt;br&gt;可读取的被动线材电子标记会显示标称功率和速率。标称未知时保留未确认，不用本次连接速率代替。&lt;br&gt;支持面板快捷工具、菜单栏和灵动岛入口。接入提示需单独开启，点击提示即可查看详情。&lt;br&gt;&lt;br&gt;BarSpace 0.1.7 (2) Daily · Build 32&lt;br&gt;Ports &amp;amp; Cables is off by default. Search for USB-C in Settings → Plugins → All, enable it and choose View connections.&lt;br&gt;Check each port’s fixed power profiles, USB speed and DisplayPort link. Mac input and PD limit appear separately.&lt;br&gt;Supported passive cable markings supply rated power and speed. Missing ratings are kept unknown. Optional island alerts open details.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.7-daily.32/BarSpace-0.1.7-daily.32.dmg" length="12045387" type="application/octet-stream" sparkle:edSignature="C1NjmOP3ivOyjenPcNyHTVAuZL1E+7vCpfk19DZ7nhTDZ/8zjNuxfRX99Mb5A2X4nHDAmfI6xVCh7ja/jAb5Dg=="></enclosure>
+        </item>
+    <item>
             <title>0.1.7 (1)</title>
             <pubDate>Fri, 01 Jan 2027 01:04:50 +0800</pubDate>
             <sparkle:version>31</sparkle:version>
@@ -15,6 +25,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: C43LwjpGcjiWQCw1+jP9+bGTpzV3we8rdRLEkUHr4ukm4FwJN607m+ml/StrQiBKVmg9j0Y7d1OZZilJlLw3Aw==
-length: 2658
+edSignature: 1f+vfC/LJiqwkpcSFAAKDYp150Sch9hH4iWSenZJdGiTx2wfYpTZpur+lgzH9zqs6lcI7yavpfWLPRW8GLQBAw==
+length: 4475
 -->
