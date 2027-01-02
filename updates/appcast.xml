@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.7 (3) Daily</title>
+            <pubDate>Sat, 02 Jan 2027 16:55:03 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>33</sparkle:version>
+            <sparkle:shortVersionString>0.1.7 (3) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.7 (3) 每日版 · 全局 33&lt;br&gt;修复「接口与线材」在厂商编号为零时遗漏有效规格的问题。现在可分别看到当前 USB 2 连接 480 Mb/s 和线材自报 USB4 Gen 4、80 Gb/s、240 W。&lt;br&gt;只插一端时，系统能读到标记就显示规格。只有接触信号时提示已检测到插入，断开后清除旧读数。&lt;br&gt;在能确认位置的机型上标明左右侧及前后顺序。扩展坞同时启用 USB 3 和 USB 2 时分开显示两条链路。&lt;br&gt;线材自报不能证明雷雳认证。实际连接还取决于设备和连接方式。&lt;br&gt;&lt;br&gt;BarSpace 0.1.7 (3) Daily · Build 33&lt;br&gt;Ports &amp;amp; Cables now shows complete, consistent passive cable ratings even when a vendor ID is missing. A 480 Mb/s USB 2 link can appear alongside the cable’s own USB4 Gen 4, 80 Gb/s and 240 W ratings.&lt;br&gt;View supported single-ended plugs, physical port positions and separate fast and companion USB links. Disconnected ports clear previous readings. Cable ratings do not establish Thunderbolt certification.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.7-daily.33/BarSpace-0.1.7-daily.33.dmg" length="12119196" type="application/octet-stream" sparkle:edSignature="Cw/VV+3Zl9MZQM0ikLU5WCi/K+8NZhtpHeo0Eqm9pol7Z+684Wxe5Em1Sv143qYhCxvCfus8qzWo21A2OY3cCA=="></enclosure>
+        </item>
+    <item>
             <title>0.1.7 (2) Daily</title>
             <pubDate>Fri, 01 Jan 2027 15:29:28 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -25,6 +35,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 1f+vfC/LJiqwkpcSFAAKDYp150Sch9hH4iWSenZJdGiTx2wfYpTZpur+lgzH9zqs6lcI7yavpfWLPRW8GLQBAw==
-length: 4475
+edSignature: 7mYxjg2pGd6kCaEZ35d9d0BA6OsWRD8QxwANpYcg9mgm6YqAksU38NpkSkTJrmRQ8sCalorkGuLPUzo7n9UUAA==
+length: 6328
 -->
