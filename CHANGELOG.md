@@ -1,5 +1,13 @@
 # BarSpace · 栏间
 
+## 0.1.7 (4) Daily · 每日版 · 34
+
+- [接口与线材](doc/GETTING_STARTED-zh.md#cables)底部增加「查看接口规格与排查建议」，保留已连接和空闲接口的位置，可点开 Apple 技术规格原文。
+- 逐项对照机型标称上限、当前 USB 协议和速率、线材自报。根据端口上限、USB 2 连接或显示器占用高速通道等情况给出排查建议。
+- 在接口规格不同的机型上，只有位置和数量一致时才匹配具体端口。无法确认机型或协商速率时保留未知。[规格来源](doc/PORT_SPECS.md)。
+
+Expand the new row in [Ports & Cables](doc/GETTING_STARTED.md#cables) to compare the Mac’s specifications with the active USB link and cable rating. See idle ports, model-specific Apple references and troubleshooting tips. Unknown or conflicting readings remain unconfirmed.
+
 ## 0.1.7 (3) Daily · 每日版 · 33
 
 - [接口与线材](doc/GETTING_STARTED-zh.md#cables) 可在只接一端时读取系统提供的被动线材标称。未读到标记时仍能展示已检测到的插入。

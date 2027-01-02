@@ -107,10 +107,24 @@ struct PanelView: View {
     var navigation = SettingsNavigation()
     let resize: (CGFloat) -> Void
 
-    var body: some View {
+    @State private var inspectingCables = false
+
+    @ViewBuilder var body: some View {
+        if route == .detail(.cables) {
+            ScrollViewReader { reader in
+                panel.onChange(of: inspectingCables) { _, expanded in
+                    if expanded { reader.scrollTo(CableInspector.anchor, anchor: .top) }
+                }
+            }
+        } else {
+            panel
+        }
+    }
+
+    private var panel: some View {
         let shape = PanelBackdrop(tip: size.tip)
-        ScrollView(.vertical) {
-            contents
+        return ScrollView(.vertical) {
+            contents(inspecting: $inspectingCables)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { resize(ceil($0) + 7) }
         }
@@ -122,7 +136,11 @@ struct PanelView: View {
         .accessibilityLabel(route.title)
     }
 
-    var contents: some View {
+    // Size probes can render the collapsed content without reading @State
+    // from a PanelView that is not mounted in the SwiftUI hierarchy.
+    var contents: some View { contents(inspecting: .constant(false)) }
+
+    private func contents(inspecting: Binding<Bool>) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
                 if let plugin = route.plugin {
@@ -148,7 +166,7 @@ struct PanelView: View {
                 case .overview: OverviewView(model: model)
                 case .detail(.wipe): WipePicker(model: model)
                 case .detail(.shelf): ShelfView(model: model)
-                case .detail(.cables): CablePanel(model: model)
+                case .detail(.cables): CablePanel(model: model, inspecting: inspecting)
                 case .detail(.awake): AwakeControls(model: model)
                 case .detail(.wechat):
                     JumpRow(text: L10n.format("UI.panel.pluginSettings", PluginID.wechat.title), symbol: "doc.on.clipboard") { model.go(.plugin(.wechat)) }

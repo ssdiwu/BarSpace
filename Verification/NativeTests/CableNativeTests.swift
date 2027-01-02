@@ -196,9 +196,10 @@ extension CableNativeTests {
         contact.location = .leftFront
         marked.location = .right
         let ports = [marked, dock, contact]
-        #expect(dock.positionLabel(in: ports) == L10n.text("Cable.leftFirst"))
-        #expect(contact.positionLabel(in: ports) == L10n.text("Cable.leftSecond"))
-        #expect(marked.positionLabel(in: ports) == L10n.text("Cable.rightOnly"))
+        let notebook = CableHost(identifier: "Mac17,9")
+        #expect(dock.positionLabel(in: ports, host: notebook) == L10n.text("Cable.leftFirst"))
+        #expect(contact.positionLabel(in: ports, host: notebook) == L10n.text("Cable.leftSecond"))
+        #expect(marked.positionLabel(in: ports, host: notebook) == L10n.text("Cable.rightOnly"))
         var duplicate = CablePort(id: 4, connected: true)
         duplicate.location = .leftBack
         #expect(dock.positionLabel(in: [dock, dock]) == nil)
@@ -215,21 +216,205 @@ extension CableNativeTests {
         phone.identity = CableIdentity.decode(sopPrime: [0x1c600000, 0, 0, 0xa2644])
         #expect(phone.identity?.vendorReported == false && phone.identity?.megabitsPerSecond == 80000)
         for dark in [false, true] {
-            let phoneView = CableReport(port: phone, placement: phone.positionLabel(in: ports))
+            let phoneView = CableReport(port: phone, placement: phone.positionLabel(in: ports, host: notebook))
                 .frame(width: 364).padding(18).background(Color(nsColor: .windowBackgroundColor))
             let phoneSize = NSHostingView(rootView: phoneView).fittingSize
             #expect(phoneSize.width <= 401 && phoneSize.height < 420)
             _ = try await NativeLayoutTests().draw(phoneView, as: dark ? "USB2Dark" : "USB2Light",
                                                     size: CGSize(width: 400, height: ceil(phoneSize.height)), dark: dark)
             let view = VStack(spacing: 12) {
-                CableReport(port: dock, placement: dock.positionLabel(in: ports))
-                CableReport(port: contact, placement: contact.positionLabel(in: ports))
-                CableReport(port: marked, placement: marked.positionLabel(in: ports))
+                CableReport(port: dock, placement: dock.positionLabel(in: ports, host: notebook))
+                CableReport(port: contact, placement: contact.positionLabel(in: ports, host: notebook))
+                CableReport(port: marked, placement: marked.positionLabel(in: ports, host: notebook))
             }.frame(width: 364).padding(18).background(Color(nsColor: .windowBackgroundColor))
             let size = NSHostingView(rootView: view).fittingSize
             #expect(size.width <= 401 && size.height <= 680)
             _ = try await NativeLayoutTests().draw(view, as: dark ? "PortsDark" : "PortsLight",
                                                     size: CGSize(width: 400, height: ceil(size.height)), dark: dark)
         }
+    }
+}
+
+extension CableNativeTests {
+    private func inspectionPorts() -> [CablePort] {
+        var dock = CablePort(id: 1, connected: true)
+        dock.location = .leftBack
+        dock.usb3 = true
+        dock.usb2 = true
+        dock.usbMbps = 10000
+        dock.compatibilityMbps = 480
+        var phone = CablePort(id: 2, connected: true)
+        phone.location = .leftFront
+        phone.usb2 = true
+        phone.usbMbps = 480
+        phone.identity = CableIdentity.decode(sopPrime: [0x18001111, 0, 0, 0x84040])
+        var idle = CablePort(id: 3, connected: false)
+        idle.location = .right
+        return [dock, phone, idle]
+    }
+
+    @Test func inspectionKeepsTheThreeSourcesSeparate() throws {
+        let ports = inspectionPorts()
+        #expect(ports[0].linkDescription == "USB 3 · 10 Gb/s")
+        #expect(ports[0].ratingText == L10n.text("Cable.unknown"))
+        #expect(ports[1].linkDescription == "USB 2 · 480 Mb/s")
+        #expect(ports[1].ratingText == "480 Mb/s · 100 W")
+        #expect(ports[1].advice(host: .tb5) == L10n.text("Cable.compareCable"))
+        #expect(ports[1].advice(host: .usb2) == L10n.text("Cable.tryPort"))
+        #expect(ports[2].linkDescription == L10n.text("Cable.idle"))
+        let notebook = CableHost(identifier: "Mac17,9")
+        #expect(ports[2].positionLabel(in: [ports[2]], host: notebook) == L10n.text("Cable.position.right"))
+        var partial = ports[0]
+        partial.location = .left
+        #expect(partial.positionLabel(in: [partial], host: notebook) == L10n.text("Cable.position.left"))
+        #expect(partial.positionLabel(in: [partial], host: CableHost(identifier: nil)) == L10n.text("Cable.position.left"))
+        #expect(ports[0].positionLabel(in: Array(ports.prefix(2)), host: notebook) == L10n.text("Cable.position.left-back"))
+        var noRate = ports[1]
+        noRate.usbMbps = nil
+        #expect(noRate.linkDescription == L10n.text("Cable.usb2Limit"))
+        #expect(noRate.advice(host: .tb5) == L10n.text("Cable.noRateHelp"))
+        var phone = ports[1]
+        phone.identity = CableIdentity.decode(sopPrime: [0x1c600000, 0, 0, 0xa2644])
+        #expect(phone.advice(host: .tb5) == L10n.text("Cable.compareDevice"))
+        #expect(phone.linkDescription == "USB 2 · 480 Mb/s")
+        phone.fabric = true
+        #expect(phone.linkDescription == L10n.text("Cable.fabricUnknown"))
+        let host = CableHost(identifier: "Mac17,9")
+        #expect(host.reference?.host == "support.apple.com")
+        #expect(host.reference?.lastPathComponent == "126318")
+        #expect(host.reference?.query == nil)
+        let unknown = CableHost(identifier: "Unlisted/123?extra")
+        #expect(unknown.reference?.lastPathComponent == "109523" && unknown.reference?.query == nil)
+        let neo = CableHost(identifier: "Mac17,5")
+        let duplicated = CableSpecifications(host: neo, ports: [ports[0], ports[0]])
+        #expect(duplicated.technology(for: ports[0]) == nil)
+        let desktop = CableHost(identifier: "Mac16,9")
+        #expect(ports[0].positionLabel(in: ports, host: desktop) == L10n.text("Cable.position.left-back"))
+        #expect(ports[1].positionLabel(in: ports, host: desktop) == L10n.text("Cable.position.left-front"))
+        var fronts = ports
+        for i in fronts.indices { fronts[i].location = .front }
+        #expect(CableSpecifications(host: desktop, ports: fronts).technology(for: fronts[0]) == nil)
+        #expect(CableSpecifications(host: desktop, ports: Array(fronts.prefix(2))).technology(for: fronts[0]) == .usb10)
+    }
+
+    @Test func canPressInspectionLabelAndCollapseIt() async throws {
+        _ = NSApplication.shared
+        let bounds = CGRect(x: 0, y: 0, width: 364, height: 720)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        var opened = false
+        let state = Binding(get: { opened }, set: { opened = $0 })
+        func testView(_ ports: [CablePort]) -> some View {
+            CableInspector(ports: ports, expanded: state)
+                .environment(\.accessibilityEnabled, true)
+        }
+        let view = NSHostingView(rootView: testView(inspectionPorts()))
+        view.sizingOptions = []
+        window.contentView = view
+        view.frame = bounds
+        func control() async throws -> AnyObject {
+            view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+            let nodes = (view.accessibilityChildren() ?? []).map { $0 as AnyObject }
+            return try #require(nodes.first { $0.accessibilityIdentifier?() == CableInspector.anchor })
+        }
+        let show = try await control()
+        #expect(show.accessibilityRole?() == .button)
+        #expect(show.accessibilityLabel?() == L10n.text("Cable.showSpecs"))
+        _ = show.accessibilityPerformPress?()
+        #expect(opened)
+        view.rootView = testView([])
+        let hide = try await control()
+        #expect(hide.accessibilityLabel?() == L10n.text("Cable.hideSpecs"))
+        _ = hide.accessibilityPerformPress?()
+        #expect(!opened)
+    }
+
+    @Test func portInspectionFitsThePanel() async throws {
+        _ = NSApplication.shared
+        let ports = inspectionPorts()
+        var front = ports[1]
+        front.location = .front
+        var rear = ports[0]
+        rear.location = .back
+        for (name, host, items) in [
+            ("Mac", CableHost(identifier: "Mac17,9"), ports),
+            ("Mini", CableHost(identifier: "Mac16,11", chip: "Apple M4 Pro"), [front, rear]),
+            ("Neo", CableHost(identifier: "Mac17,5"), Array(ports.prefix(2))),
+            ("Unknown", CableHost(identifier: nil), [ports[2]])
+        ] {
+            for dark in [false, true] {
+                let view = CableSpecifications(host: host, ports: items).frame(width: 364)
+                    .padding(18).background(Color(nsColor: .windowBackgroundColor))
+                let size = NSHostingView(rootView: view).fittingSize
+                #expect(size.width <= 401 && size.height < 700 && size.height > 90)
+                _ = try await NativeLayoutTests().draw(view, as: "Inspect" + name + (dark ? "Dark" : "Light"),
+                    size: CGSize(width: 400, height: ceil(size.height)), dark: dark)
+            }
+        }
+    }
+}
+
+extension CableNativeTests {
+    @Test func expandFromConstrainedDetailPanel() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let model = AppModel(sharing: SharingService(testing: true),
+                             verificationStorage: PreferencesRepository(directory: directory))
+        try #require(model.testing)
+        defer { model.stop() }
+        let size = PanelSize()
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 175)
+        size.maximum = bounds.height
+        let panel = PanelView(model: model, size: size, route: .detail(.cables), resize: { size.height = $0 })
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let view = NSHostingView(rootView: panel.environment(\.accessibilityEnabled, true))
+        view.sizingOptions = []
+        window.contentView = view
+        view.frame = bounds
+        func settle() async throws {
+            view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(160))
+            view.layoutSubtreeIfNeeded()
+        }
+        func scroll(in node: NSView) -> NSScrollView? {
+            if let found = node as? NSScrollView { return found }
+            for child in node.subviews {
+                if let found = scroll(in: child) { return found }
+            }
+            return nil
+        }
+        try await settle()
+        let scroller = try #require(scroll(in: view))
+        let document = try #require(scroller.documentView)
+        let before = size.height
+        document.scrollToVisible(CGRect(x: 0, y: document.bounds.maxY - 2, width: 1, height: 2))
+        try await settle()
+        let previousOffset = scroller.contentView.bounds.minY
+        // NSScrollView can expose only its scrollbar to the offscreen
+        // children query. Probe the visible text column in this window.
+        func activate(_ label: String) {
+            for y in stride(from: 8, through: Int(bounds.height) - 8, by: 5) {
+                let point = window.convertPoint(toScreen: NSPoint(x: 76, y: y))
+                let hit = view.accessibilityHitTest(point) as AnyObject?
+                if hit?.accessibilityIdentifier?() == CableInspector.anchor {
+                    #expect(hit?.accessibilityLabel?() == label)
+                    _ = hit?.accessibilityPerformPress?()
+                    return
+                }
+            }
+            Issue.record("Disclosure was not hittable")
+        }
+        activate(L10n.text("Cable.showSpecs"))
+        try await settle()
+        #expect(size.height > before)
+        #expect(scroller.contentView.bounds.minY > previousOffset)
+        activate(L10n.text("Cable.hideSpecs"))
+        try await settle()
+        #expect(abs(size.height - before) <= 1)
     }
 }

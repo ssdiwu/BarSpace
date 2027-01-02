@@ -20,14 +20,15 @@ extension CablePort.Location {
 extension CablePort {
     /// Count USB-C ports from the hinge, including vacant ones. Never infer
     /// their order from the registry index or the currently occupied set.
-    func positionLabel(in ports: [CablePort], compact: Bool = false) -> String? {
+    func positionLabel(in ports: [CablePort], compact: Bool = false, host: CableHost = .current) -> String? {
         guard let location, ports.filter({ $0.location == location }).count == 1 else { return nil }
         if compact { return location.label }
         let known = ports.compactMap(\.location)
-        let complete = known.count == ports.count && Set(known).count == known.count
+        let complete = host.specification?.count == ports.count &&
+            known.count == ports.count && Set(known).count == known.count
         let side = location.rawValue.split(separator: "-").first
         let sameSide = known.filter { $0.rawValue.split(separator: "-").first == side }
-        if complete && sameSide.count == 2 {
+        if complete && sameSide.count == 2 && host.specification?.family.hasPrefix("MacBook") == true {
             if sameSide.contains(.leftBack) && sameSide.contains(.leftFront) {
                 return L10n.text(location == .leftBack ? "Cable.leftFirst" : "Cable.leftSecond")
             }
@@ -45,6 +46,7 @@ extension CablePort {
 
 struct CablePanel: View {
     let model: AppModel
+    @Binding var inspecting: Bool
     private var monitor: CableMonitor { model.cables }
     private var connected: [CablePort] { monitor.ports.filter(\.detected) }
 
@@ -77,21 +79,10 @@ struct CablePanel: View {
                     }
                 }
             }
-            let idle = monitor.ports.filter { !$0.detected && $0.positionLabel(in: monitor.ports) != nil }
-            if !idle.isEmpty {
-                DisclosureGroup(L10n.text("Cable.emptyPorts")) {
-                    ForEach(idle) { port in
-                        HStack {
-                            Text(L10n.format("Cable.port", port.id))
-                            Spacer()
-                            Text(port.positionLabel(in: monitor.ports) ?? "")
-                        }.font(.callout).padding(.vertical, 3).accessibilityElement(children: .combine)
-                    }
-                }
-            }
             if !monitor.monitoring && !monitor.failed {
                 Text(L10n.text("Cable.manual")).font(.caption).foregroundStyle(.secondary)
             }
+            CableInspector(ports: monitor.ports, expanded: $inspecting)
         }
         // A CC-only insertion can change a persistent port without creating a
         // device. Check again only while this specific panel is on screen.
@@ -112,37 +103,41 @@ struct CablePanel: View {
     }
 }
 
+extension CablePort {
+    func cableRate(_ value: Double) -> String {
+        let scaled = value >= 1000 ? value / 1000 : value
+        return scaled.formatted(.number.precision(.fractionLength(0...3))) + (value >= 1000 ? " Gb/s" : " Mb/s")
+    }
+    var ratingText: String {
+        var details: [String] = []
+        // Only decoded SOP′ ratings carry a signaling generation. The active
+        // link speed and the computer's port capabilities cannot supply it.
+        if let speed = identity?.megabitsPerSecond {
+            if speed == 80_000 { details.append("USB4 Gen 4") }
+            if speed == 40_000 { details.append("USB4 Gen 3") }
+            details.append(cableRate(Double(speed)))
+        }
+        if let power = identity?.milliwatts {
+            details.append((Double(power) / 1000).formatted(.number.precision(.fractionLength(0...2))) + " W")
+        }
+        return details.isEmpty ? L10n.text("Cable.unknown") : details.joined(separator: " · ")
+    }
+}
+
 struct CableReport: View {
     let port: CablePort
     var placement: String? = nil
     @Environment(\.colorScheme) private var scheme
     @State private var expanded = false
 
-    private func rate(_ value: Double) -> String {
-        let scaled = value >= 1000 ? value / 1000 : value
-        return scaled.formatted(.number.precision(.fractionLength(0...3))) + (value >= 1000 ? " Gb/s" : " Mb/s")
-    }
     private var usb: String {
-        if let speed = port.usbMbps { return rate(speed) }
+        if let speed = port.usbMbps { return port.cableRate(speed) }
         if port.fabric { return L10n.text("Cable.fabric") }
         if port.usb3 { return "USB 3" }
         if port.usb2 { return "USB 2" }
         return "—"
     }
-    var capability: String {
-        var details: [String] = []
-        // Only decoded SOP′ ratings carry a signaling generation. The active
-        // link speed and the computer's port capabilities cannot supply it.
-        if let speed = port.identity?.megabitsPerSecond {
-            if speed == 80_000 { details.append("USB4 Gen 4") }
-            if speed == 40_000 { details.append("USB4 Gen 3") }
-            details.append(rate(Double(speed)))
-        }
-        if let power = port.identity?.milliwatts {
-            details.append((Double(power) / 1000).formatted(.number.precision(.fractionLength(0...2))) + " W")
-        }
-        return details.isEmpty ? L10n.text("Cable.unknown") : details.joined(separator: " · ")
-    }
+    var capability: String { port.ratingText }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -162,16 +157,16 @@ struct CableReport: View {
                            port.selected?.power ?? "—", color: .green)
                     metric(port.usb2 && !port.usb3 && !port.fabric && port.usbMbps != nil
                         ? "Cable.usb2Now" : "Cable.usb", usb, color: .cyan)
-                    metric("Cable.video", port.displayMbps.map { rate(Double($0)) } ?? (port.display ? "DP" : "—"), color: .blue)
+                    metric("Cable.video", port.displayMbps.map { port.cableRate(Double($0)) } ?? (port.display ? "DP" : "—"), color: .blue)
                 }
                 if let profile = port.selected {
                     line("Cable.power", profile.profile)
                 }
                 if let companion = port.compatibilityMbps {
-                    line("Cable.companion", rate(companion))
+                    line("Cable.companion", port.cableRate(companion))
                 }
                 if let lanes = port.lanes, let speed = port.laneMbps {
-                    line("Cable.dp", "\(lanes) × " + rate(Double(speed)))
+                    line("Cable.dp", "\(lanes) × " + port.cableRate(Double(speed)))
                 }
                 if port.display && port.lanes == 4 && port.usb2 && !port.usb3 && !port.fabric {
                     Text(L10n.text("Cable.lanes")).font(.caption).foregroundStyle(.secondary)

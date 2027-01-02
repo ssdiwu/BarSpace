@@ -399,3 +399,28 @@ public enum CablePorts {
         }
     }
 }
+
+/// Loaded once when a cable view needs physical placement or specifications. Never read a serial number, enumerate
+/// models from the network or run a subprocess when the device list changes.
+public struct CableHost: Sendable {
+    public let identifier: String?
+    public let specification: MacPortSpecification?
+
+    public init(identifier: String?, chip: String? = nil) {
+        self.identifier = identifier
+        specification = identifier.flatMap { MacPortSpecification.lookup($0, chip: chip) }
+    }
+
+    public static let current: Self = {
+        func read(_ key: String) -> String? {
+            var bytes = [UInt8](repeating: 0, count: 256)
+            var length = bytes.count
+            guard sysctlbyname(key, &bytes, &length, nil, 0) == 0,
+                  (2...bytes.count).contains(length), bytes[length - 1] == 0 else { return nil }
+            return String(bytes: bytes.prefix(length - 1), encoding: .ascii)
+        }
+        let model = read("hw.model")
+        let needsChip = model == "Mac16,10" || model == "Mac16,11"
+        return Self(identifier: model, chip: needsChip ? read("machdep.cpu.brand_string") : nil)
+    }()
+}
