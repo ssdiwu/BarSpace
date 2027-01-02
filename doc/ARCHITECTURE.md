@@ -118,4 +118,6 @@
 
 ## USB-C 只读快照
 
-[CablePorts](../Modules/Sources/BarSpaceSystem/CablePorts.swift) 以 IOKit 端口子树为范围，按需读取字段。设备的 USB 速率还需上游端口路径及设备标识同时吻合。仅将 SOP′ 字传入 [CableIdentity](../Modules/Sources/BarSpaceCore/CableIdentity.swift)。整机读数沿用电池采样，不按档位数值猜测供电口。[CableMonitor](../App/Cables/CableMonitor.swift) 在主队列接收设备匹配与移除事件，合并后异步读取，失效结果不回写。旧版偏好把新插件作为顶层字段保留。
+[CablePorts](../Modules/Sources/BarSpaceSystem/CablePorts.swift) 以 IOKit 端口子树为范围，按需读取字段。活动 USB 2 和 USB 3 节点分别解析 DataRateDescription。缺少可信数值时，设备速度回退需上游端口路径与设备标识共同匹配。机身位置从该端口上级节点的 port-location 取得，须同时验证 port-type 和 port-number。仅将 SOP′ 字传入 [CableIdentity](../Modules/Sources/BarSpaceCore/CableIdentity.swift)。整机读数沿用电池采样，不按档位数值猜测供电口。[CableMonitor](../App/Cables/CableMonitor.swift) 在主队列接收设备匹配与移除事件，合并后异步读取，失效结果不回写。旧版偏好把新插件作为顶层字段保留。
+
+单端接线无须等待 ConnectionActive 成立即可读取标记。CC 服务常驻，需分清活动接触和节点存在。设备匹配、终止和 CC 状态变更触发合并刷新，CC 服务重建时更新订阅。仅在详情显示期间每三秒空闲复查，关闭、休眠和停用时按插件生命周期取消。接入提示只在有新增端口时触发。

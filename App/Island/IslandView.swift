@@ -1,5 +1,6 @@
 import SwiftUI
 import BarSpaceCore
+import BarSpaceSystem
 
 enum IslandSide: CaseIterable, Hashable { case left, right }
 
@@ -420,7 +421,15 @@ struct IslandView: View {
                             Image(systemName: info.symbol)
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(info == .copyFailed ? .orange : .mint)
-                            Text(info.title).font(.system(size: 13.5, weight: .medium)).monospacedDigit()
+                            if case .cable(let id) = info,
+                               let port = model.cables.ports.first(where: { $0.id == id && $0.detected }),
+                               let label = port.positionLabel(in: model.cables.ports, compact: true) {
+                                Text(info.title + " · " + label)
+                                    .font(.system(size: 13.5, weight: .medium)).monospacedDigit()
+                                    .lineLimit(1).minimumScaleFactor(0.8)
+                            } else {
+                                Text(info.title).font(.system(size: 13.5, weight: .medium)).monospacedDigit()
+                            }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle())

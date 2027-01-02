@@ -5,12 +5,26 @@ import BarSpaceCore
 /// One *physical* connector. Do not combine a device's PD identity (SOP)
 /// with either cable plug (SOP' / SOP'') or with another port's contract.
 public struct CablePort: Equatable, Sendable, Identifiable {
+    public enum Location: String, Sendable, Hashable {
+        case left, right, front, back
+        case leftBack = "left-back", leftFront = "left-front"
+        case rightBack = "right-back", rightFront = "right-front"
+    }
+    public var location: Location?
     public let id: Int
     public let connected: Bool
     public var identity: CableIdentity?
     public var profiles: [AdapterContract] = []
     public var selected: AdapterContract?
-    public var usbMbps: Int?
+    /// The controller may publish SOP′ before there is a partner or data link.
+    fileprivate var contact = false
+    fileprivate var partner = false
+    public var detected: Bool { connected || contact || identity != nil }
+    public var awaitingPeer: Bool {
+        detected && !partner && !usb2 && !usb3 && !fabric && !display && profiles.isEmpty && selected == nil
+    }
+    public var usbMbps: Double?
+    public var compatibilityMbps: Double?
     public var usb2 = false
     public var usb3 = false
     public var fabric = false
@@ -34,7 +48,11 @@ public enum CablePorts {
     /// Transient duplicates may appear during renegotiation. A port has one
     /// near plug, one fixed source table and one DP link. Never pick by order.
     struct Sources {
-        enum Kind { case marker, power, video }
+        enum Kind { case marker, power, video, usb2, usb3 }
+        var contact: Bool?
+        var partner = false
+        private var slowRate: Double?
+        private var fastRate: Double?
         private var seen = Set<Kind>()
         private var repeated = Set<Kind>()
 
@@ -42,10 +60,35 @@ public enum CablePorts {
             if !seen.insert(kind).inserted { repeated.insert(kind) }
         }
 
+        mutating func recordUSB(fast: Bool, description: String?) {
+            record(fast ? .usb3 : .usb2)
+            let speed = CablePorts.linkMbps(description, fast: fast)
+            if fast { fastRate = speed } else { slowRate = speed }
+        }
+
+        func permitsFallback(for port: CablePort) -> Bool {
+            port.connected && !port.fabric && port.usbMbps == nil &&
+                !repeated.contains(port.usb3 ? .usb3 : .usb2)
+        }
+
         func resolve(_ port: inout CablePort) {
+            // A missing CC service is inconclusive. An explicitly inactive CC
+            // on a disconnected port invalidates a lagging SOP′ after unplug.
+            port.contact = contact == true
+            if !port.connected && contact == false { port.identity = nil }
+            port.partner = partner && port.connected
             if repeated.contains(.marker) { port.identity = nil }
             if repeated.contains(.power) { port.selected = nil; port.profiles = [] }
             if repeated.contains(.video) { port.lanes = nil; port.laneMbps = nil }
+            guard port.connected else { return }
+            port.usb3 = port.usb3 || seen.contains(.usb3)
+            port.usb2 = port.usb2 || seen.contains(.usb2)
+            guard !port.fabric else { return }
+            // A dock can expose its USB 2 and USB 3 paths together. Neither
+            // a duplicate nor the slow path can supply a missing fast rate.
+            let slow = repeated.contains(.usb2) ? nil : slowRate
+            port.usbMbps = port.usb3 ? (repeated.contains(.usb3) ? nil : fastRate) : slow
+            port.compatibilityMbps = port.usb3 ? slow : nil
         }
     }
 
@@ -54,51 +97,73 @@ public enum CablePorts {
         var result: [Int: CablePort] = [:]
         var ambiguous = Set<Int>()
         var seen = Set<UInt64>()
-        var devices: [Int: Set<USBDevice>] = [:]
+        var devices: [Int: USBDevice] = [:]
         for name in ["IOPort", "AppleHPMInterfaceType10", "AppleHPMInterfaceType11",
                      "AppleHPMInterfaceType12", "AppleHPMInterfaceType18",
                      "AppleTCControllerType10", "AppleTCControllerType11"] {
             try Task.checkCancellation()
             each(name) { service in
                 guard property(service, "PortTypeDescription") as? String == "USB-C",
-                      let id = number(property(service, "PortNumber")), (1...64).contains(id),
-                      let connected = property(service, "ConnectionActive") as? Bool else { return }
+                      let id = number(property(service, "PortNumber")), (1...64).contains(id) else { return }
+                let connected = property(service, "ConnectionActive") as? Bool == true
                 var key: UInt64 = 0
                 guard IORegistryEntryGetRegistryEntryID(service, &key) == KERN_SUCCESS,
                       seen.insert(key).inserted else { return }
                 guard result[id] == nil else { ambiguous.insert(id); return }
                 var port = CablePort(id: id, connected: connected)
+                port.location = physicalLocation(of: service, id: id)
                 if connected {
                     let transports = (property(service, "TransportsActive") as? [String]) ?? []
                     port.usb2 = transports.contains("USB2")
                     port.usb3 = transports.contains("USB3")
                     port.fabric = transports.contains("CIO") || transports.contains("USB4")
                     port.display = transports.contains("DisplayPort")
-                    var sources = Sources()
-                    children(service, port: id, depth: 3) { child in
-                        if matches(child, "IOPortTransportComponentCCUSBPDSOPp") {
-                            sources.record(.marker)
-                            port.identity = identity(property(child, "Metadata"))
-                        } else if matches(child, "IOPortFeaturePowerSource"),
-                                  property(child, "PowerSourceName") as? String == "USB-PD" {
-                            sources.record(.power)
-                            let options = property(child, "PowerSourceOptions")
-                            let winner = property(child, "WinningPowerSourceOption")
-                            fillPower(&port, options: options, winner: winner)
-                        } else if matches(child, "IOPortTransportStateDisplayPort"),
-                                  number(property(child, "SinkCount")).map({ $0 > 0 }) == true {
-                            sources.record(.video)
-                            port.display = true
-                            let rate = property(child, "LinkRateDescription") as? String
-                            let lanes = number(property(child, "LaneCount"))
-                            fillVideo(&port, lanes: lanes, description: rate)
-                        } else if matches(child, "IOPortTransportStateUSB2") || matches(child, "IOPortTransportStateUSB3") {
-                            guard property(child, "Active") as? Bool == true,
-                                  let device = USBDevice(child) else { return }
-                            devices[id, default: []].insert(device)
-                        }
+                }
+                var sources = Sources()
+                var slowDevice: USBDevice?
+                var fastDevice: USBDevice?
+                // Traverse even before ConnectionActive. The persistent CC
+                // service by itself is not evidence of an inserted plug.
+                children(service, port: id, depth: 3) { child in
+                    if matches(child, "IOPortTransportComponentCCUSBPDSOPpp") { return }
+                    if matches(child, "IOPortTransportComponentCCUSBPDSOPp") {
+                        sources.record(.marker)
+                        port.identity = identity(property(child, "Metadata"))
+                        return
                     }
-                    sources.resolve(&port)
+                    if matches(child, "IOPortTransportStateCC") {
+                        if let active = property(child, "Active") as? Bool {
+                            sources.contact = (sources.contact ?? true) && active
+                        }
+                        return
+                    }
+                    guard connected else { return }
+                    if matches(child, "IOPortTransportComponentCCUSBPDSOP") {
+                        sources.partner = true
+                    } else if matches(child, "IOPortFeaturePowerSource"),
+                              property(child, "PowerSourceName") as? String == "USB-PD" {
+                        sources.record(.power)
+                        let options = property(child, "PowerSourceOptions")
+                        let winner = property(child, "WinningPowerSourceOption")
+                        fillPower(&port, options: options, winner: winner)
+                    } else if matches(child, "IOPortTransportStateDisplayPort"),
+                              number(property(child, "SinkCount")).map({ $0 > 0 }) == true {
+                        sources.record(.video)
+                        port.display = true
+                        let rate = property(child, "LinkRateDescription") as? String
+                        let lanes = number(property(child, "LaneCount"))
+                        fillVideo(&port, lanes: lanes, description: rate)
+                    } else {
+                        let fast = matches(child, "IOPortTransportStateUSB3")
+                        guard fast || matches(child, "IOPortTransportStateUSB2"),
+                              property(child, "Active") as? Bool == true else { return }
+                        sources.recordUSB(fast: fast, description: property(child, "DataRateDescription") as? String)
+                        if fast { fastDevice = USBDevice(child) } else { slowDevice = USBDevice(child) }
+                    }
+                }
+                sources.resolve(&port)
+                if sources.permitsFallback(for: port) {
+                    devices[id] = port.usb3 ? fastDevice : slowDevice
                 }
                 result[id] = port
             }
@@ -110,15 +175,49 @@ public enum CablePorts {
             each("IOUSBHostDevice") { service in
                 guard let device = USBDevice(service, host: true),
                       let id = physicalPort(of: service),
-                      devices[id]?.contains(device) == true else { return }
+                      devices[id] == device else { return }
                 observed[id, default: []].append(number(property(service, "Device Speed")) ?? -1)
             }
             for (id, codes) in observed {
-                guard let port = result[id], !port.fabric, devices[id]?.count == 1 else { continue }
+                guard let port = result[id], !port.fabric else { continue }
                 result[id]?.usbMbps = associatedSpeed(for: port, on: id, codes: codes)
             }
         }
         return result.values.sorted { $0.id < $1.id }
+    }
+
+    /// The HPM device in the port's own IOService ancestry carries the
+    /// hardware coordinates. Port numbers restart for MagSafe and HDMI.
+    static func location(for id: Int, number rawNumber: Any?, type: Any?, value: Any?) -> CablePort.Location? {
+        func field(_ raw: Any?) -> Int? {
+            guard let bytes = raw as? Data else { return number(raw) }
+            guard bytes.count == 4 else { return nil }
+            return bytes.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self))) }
+        }
+        guard field(type) == 2, field(rawNumber) == id else { return nil }
+        if var bytes = value as? Data, bytes.count <= 32 {
+            while bytes.last == 0 { bytes.removeLast() }
+            return String(data: bytes, encoding: .utf8).flatMap(CablePort.Location.init(rawValue:))
+        }
+        return (value as? String).flatMap(CablePort.Location.init(rawValue:))
+    }
+
+    private static func physicalLocation(of service: io_service_t, id: Int) -> CablePort.Location? {
+        var parent: io_registry_entry_t = 0
+        guard IORegistryEntryGetParentEntry(service, kIOServicePlane, &parent) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(parent) }
+        for _ in 0..<4 {
+            let portNumber = property(parent, "port-number")
+            if portNumber != nil || property(parent, "port-location") != nil {
+                return location(for: id, number: portNumber, type: property(parent, "port-type"),
+                                value: property(parent, "port-location"))
+            }
+            var next: io_registry_entry_t = 0
+            guard IORegistryEntryGetParentEntry(parent, kIOServicePlane, &next) == KERN_SUCCESS else { return nil }
+            IOObjectRelease(parent)
+            parent = next
+        }
+        return nil
     }
 
     // IDs alone identify a model, not a particular device. Only accept a direct
@@ -147,12 +246,38 @@ public enum CablePorts {
         return id
     }
 
-    static func associatedSpeed(for port: CablePort, on hostPort: Int?, codes: [Int]) -> Int? {
+    /// USB 2 and USB 3 use different numeric DataRate codes. Only
+    /// interpret explicit link descriptions, never port capabilities.
+    static func linkMbps(_ description: String?, fast: Bool) -> Double? {
+        guard let description, description.utf8.count <= 80 else { return nil }
+        let tokens = description.split(whereSeparator: { $0.isWhitespace })
+        guard tokens.count >= 2 else { return nil }
+        let suffix = tokens.dropFirst(2).joined(separator: " ")
+        guard let amount = Double(tokens[0]),
+              tokens[0].allSatisfy({ $0.isNumber || $0 == "." }) else { return nil }
+        let rate: Double
+        switch tokens[1] {
+        case "Gbps", "Gb/s", "Gbit/s": rate = amount * 1000
+        case "Mbps", "Mb/s", "Mbit/s": rate = amount
+        default: return nil
+        }
+        switch (fast, rate) {
+        case (false, 1.5): return suffix.isEmpty || suffix == "(Low Speed)" ? rate : nil
+        case (false, 12): return suffix.isEmpty || suffix == "(Full Speed)" ? rate : nil
+        case (false, 480): return suffix.isEmpty || suffix == "(High Speed)" ? rate : nil
+        case (true, 5000): return suffix.isEmpty || suffix == "(SuperSpeed)" ? rate : nil
+        case (true, 10000), (true, 20000):
+            return ["", "(SuperSpeedPlus)", "(SuperSpeed Plus)"].contains(suffix) ? rate : nil
+        default: return nil
+        }
+    }
+
+    static func associatedSpeed(for port: CablePort, on hostPort: Int?, codes: [Int]) -> Double? {
         guard port.connected, hostPort == port.id, codes.count == 1 else { return nil }
         return usbSpeed(code: codes[0], usb2: port.usb2, usb3: port.usb3)
     }
 
-    static func usbSpeed(code: Int, usb2: Bool, usb3: Bool) -> Int? {
+    static func usbSpeed(code: Int, usb2: Bool, usb3: Bool) -> Double? {
         switch code {
         case 1 where usb2 && !usb3: 12
         case 2 where usb2 && !usb3: 480

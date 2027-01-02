@@ -18,6 +18,16 @@ private func cableRegistryChanged(_ ref: UnsafeMutableRawPointer?, _ iterator: i
     drainCableEvents(iterator)
     guard let ref else { return }
     let observer = Unmanaged<CableMonitor>.fromOpaque(ref).takeUnretainedValue()
+    MainActor.assumeIsolated { observer.registryChanged(iterator) }
+}
+
+// An otherwise empty cable can change the state of an existing CC service.
+// No USB transfer is requested. Delivery is serialized on the same queue as
+// match notifications and teardown.
+private func cableContactChanged(_ ref: UnsafeMutableRawPointer?, _: io_service_t,
+                                 _: UInt32, _: UnsafeMutableRawPointer?) {
+    guard let ref else { return }
+    let observer = Unmanaged<CableMonitor>.fromOpaque(ref).takeUnretainedValue()
     MainActor.assumeIsolated { observer.changed() }
 }
 
@@ -32,6 +42,9 @@ private func cableRegistryChanged(_ ref: UnsafeMutableRawPointer?, _ iterator: i
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var port: IONotificationPortRef?
     @ObservationIgnored private var tokens: [io_iterator_t] = []
+    @ObservationIgnored private var contactIterators = Set<io_iterator_t>()
+    @ObservationIgnored private var contactTokens: [io_object_t] = []
+    @ObservationIgnored private var matchesRegistered = false
     @ObservationIgnored private let reader: @Sendable () throws -> [CablePort]
     private let observe: Bool
 
@@ -57,6 +70,10 @@ private func cableRegistryChanged(_ ref: UnsafeMutableRawPointer?, _ iterator: i
             job = nil
             if let port {
                 IONotificationPortSetDispatchQueue(port, nil)
+                for token in contactTokens { IOObjectRelease(token) }
+                contactTokens.removeAll()
+                contactIterators.removeAll()
+                matchesRegistered = false
                 for token in tokens { IOObjectRelease(token) }
                 tokens.removeAll()
                 IONotificationPortDestroy(port)
@@ -76,25 +93,66 @@ private func cableRegistryChanged(_ ref: UnsafeMutableRawPointer?, _ iterator: i
         IONotificationPortSetDispatchQueue(source, .main)
         let context = Unmanaged.passUnretained(self).toOpaque()
         let classes = ["IOPortTransportComponentCCUSBPDSOP", "IOPortTransportComponentCCUSBPDSOPp",
-                       "IOPortFeaturePowerSource", "IOPortTransportStateDisplayPort", "IOUSBHostDevice"]
+                       "IOPortFeaturePowerSource", "IOPortTransportStateDisplayPort", "IOUSBHostDevice",
+                       "IOPortTransportStateUSB2", "IOPortTransportStateUSB3", "IOPortTransportStateCC"]
         for name in classes {
             for kind in [kIOFirstMatchNotification, kIOTerminatedNotification] {
                 var iterator: io_iterator_t = 0
                 guard IOServiceAddMatchingNotification(source, kind, IOServiceMatching(name),
                     cableRegistryChanged, context, &iterator) == KERN_SUCCESS else { continue }
                 tokens.append(iterator)
+                if name == "IOPortTransportStateCC" { contactIterators.insert(iterator) }
                 drainCableEvents(iterator)
             }
         }
-        monitoring = tokens.count == 2 * classes.count
+        matchesRegistered = tokens.count == 2 * classes.count
+        observeContacts()
+    }
+
+    fileprivate func registryChanged(_ iterator: io_iterator_t) {
+        guard enabled else { return }
+        if contactIterators.contains(iterator) { observeContacts() }
+        changed()
+    }
+
+    // Services may be recreated during a port reset. Retire the old handles
+    // before installing interest notifications for the current set.
+    private func observeContacts() {
+        guard let source = port else { return }
+        for token in contactTokens { IOObjectRelease(token) }
+        contactTokens.removeAll()
+        monitoring = matchesRegistered
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        var contacts: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOPortTransportStateCC"),
+                                           &contacts) == KERN_SUCCESS else { monitoring = false; return }
+        defer { IOObjectRelease(contacts) }
+        while true {
+            let service = IOIteratorNext(contacts)
+            guard service != 0 else { break }
+            defer { IOObjectRelease(service) }
+            let type = IORegistryEntryCreateCFProperty(service, "ParentPortTypeDescription" as CFString,
+                                                       kCFAllocatorDefault, 0)?.takeRetainedValue()
+            guard type as? String == "USB-C" else { continue }
+            var token: io_object_t = 0
+            if IOServiceAddInterestNotification(source, service, kIOGeneralInterest,
+                                                cableContactChanged, context, &token) == KERN_SUCCESS {
+                contactTokens.append(token)
+            } else { monitoring = false }
+        }
+    }
+
+    func refreshIfIdle() {
+        guard enabled, job == nil else { return }
+        refresh(silently: true)
     }
 
     fileprivate func changed() { refresh(settling: true) }
 
-    func refresh(settling: Bool = false) {
+    func refresh(settling: Bool = false, silently: Bool = false) {
         guard enabled else { return }
         job?.cancel()
-        loading = true
+        if !silently { loading = true }
         job = Task { [weak self, reader] in
             // PD, video, and USB services arrive independently during a single hot plug.
             if settling { try? await Task.sleep(for: .milliseconds(400)) }
@@ -102,16 +160,17 @@ private func cableRegistryChanged(_ ref: UnsafeMutableRawPointer?, _ iterator: i
             let read = Task.detached(priority: .utility) { Result { try reader() } }
             let result = await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
             guard !Task.isCancelled, let self, enabled else { return }
-            loading = false
+            job = nil
+            if loading { loading = false }
             switch result {
             case .failure:
                 ports = []
                 failed = true
                 baseline = nil
             case .success(let snapshot):
-                failed = false
-                ports = snapshot
-                let attached = Set(snapshot.lazy.filter(\.connected).map(\.id))
+                if failed { failed = false }
+                if ports != snapshot { ports = snapshot }
+                let attached = Set(snapshot.lazy.filter(\.detected).map(\.id))
                 let newPort = baseline.flatMap { attached.subtracting($0).min() }
                 baseline = attached
                 if let newPort { delivery?(.cable(newPort)) }

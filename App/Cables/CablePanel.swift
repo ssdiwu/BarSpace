@@ -2,10 +2,51 @@ import SwiftUI
 import BarSpaceCore
 import BarSpaceSystem
 
+extension CablePort.Location {
+    var label: String {
+        switch self {
+        case .left: L10n.text("Cable.position.left")
+        case .right: L10n.text("Cable.position.right")
+        case .front: L10n.text("Cable.position.front")
+        case .back: L10n.text("Cable.position.back")
+        case .leftBack: L10n.text("Cable.position.left-back")
+        case .leftFront: L10n.text("Cable.position.left-front")
+        case .rightBack: L10n.text("Cable.position.right-back")
+        case .rightFront: L10n.text("Cable.position.right-front")
+        }
+    }
+}
+
+extension CablePort {
+    /// Count USB-C ports from the hinge, including vacant ones. Never infer
+    /// their order from the registry index or the currently occupied set.
+    func positionLabel(in ports: [CablePort], compact: Bool = false) -> String? {
+        guard let location, ports.filter({ $0.location == location }).count == 1 else { return nil }
+        if compact { return location.label }
+        let known = ports.compactMap(\.location)
+        let complete = known.count == ports.count && Set(known).count == known.count
+        let side = location.rawValue.split(separator: "-").first
+        let sameSide = known.filter { $0.rawValue.split(separator: "-").first == side }
+        if complete && sameSide.count == 2 {
+            if sameSide.contains(.leftBack) && sameSide.contains(.leftFront) {
+                return L10n.text(location == .leftBack ? "Cable.leftFirst" : "Cable.leftSecond")
+            }
+            if sameSide.contains(.rightBack) && sameSide.contains(.rightFront) {
+                return L10n.text(location == .rightBack ? "Cable.rightFirst" : "Cable.rightSecond")
+            }
+        }
+        if complete && sameSide.count == 1 {
+            if location == .left { return L10n.text("Cable.leftOnly") }
+            if location == .right { return L10n.text("Cable.rightOnly") }
+        }
+        return location.label
+    }
+}
+
 struct CablePanel: View {
     let model: AppModel
     private var monitor: CableMonitor { model.cables }
-    private var connected: [CablePort] { monitor.ports.filter(\.connected) }
+    private var connected: [CablePort] { monitor.ports.filter(\.detected) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -24,7 +65,7 @@ struct CablePanel: View {
                     .foregroundStyle(.secondary).padding(.vertical, 10)
             } else {
                 ForEach(connected) { port in
-                    CableReport(port: port)
+                    CableReport(port: port, placement: port.positionLabel(in: monitor.ports))
                 }
                 if model.prefs.isEnabled(.battery), model.readings.battery.plugged == true {
                     let power = model.readings.battery
@@ -36,8 +77,29 @@ struct CablePanel: View {
                     }
                 }
             }
+            let idle = monitor.ports.filter { !$0.detected && $0.positionLabel(in: monitor.ports) != nil }
+            if !idle.isEmpty {
+                DisclosureGroup(L10n.text("Cable.emptyPorts")) {
+                    ForEach(idle) { port in
+                        HStack {
+                            Text(L10n.format("Cable.port", port.id))
+                            Spacer()
+                            Text(port.positionLabel(in: monitor.ports) ?? "")
+                        }.font(.callout).padding(.vertical, 3).accessibilityElement(children: .combine)
+                    }
+                }
+            }
             if !monitor.monitoring && !monitor.failed {
                 Text(L10n.text("Cable.manual")).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        // A CC-only insertion can change a persistent port without creating a
+        // device. Check again only while this specific panel is on screen.
+        .task {
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                guard !Task.isCancelled, model.panel == .detail(.cables) else { return }
+                monitor.refreshIfIdle()
             }
         }
     }
@@ -52,12 +114,13 @@ struct CablePanel: View {
 
 struct CableReport: View {
     let port: CablePort
+    var placement: String? = nil
     @Environment(\.colorScheme) private var scheme
     @State private var expanded = false
 
-    private func rate(_ value: Int) -> String {
-        let number = Double(value) / 1000
-        return value >= 1000 ? number.formatted(.number.precision(.fractionLength(0...3))) + " Gb/s" : "\(value) Mb/s"
+    private func rate(_ value: Double) -> String {
+        let scaled = value >= 1000 ? value / 1000 : value
+        return scaled.formatted(.number.precision(.fractionLength(0...3))) + (value >= 1000 ? " Gb/s" : " Mb/s")
     }
     private var usb: String {
         if let speed = port.usbMbps { return rate(speed) }
@@ -66,58 +129,86 @@ struct CableReport: View {
         if port.usb2 { return "USB 2" }
         return "—"
     }
-    private var capability: String {
+    var capability: String {
         var details: [String] = []
+        // Only decoded SOP′ ratings carry a signaling generation. The active
+        // link speed and the computer's port capabilities cannot supply it.
+        if let speed = port.identity?.megabitsPerSecond {
+            if speed == 80_000 { details.append("USB4 Gen 4") }
+            if speed == 40_000 { details.append("USB4 Gen 3") }
+            details.append(rate(Double(speed)))
+        }
         if let power = port.identity?.milliwatts {
             details.append((Double(power) / 1000).formatted(.number.precision(.fractionLength(0...2))) + " W")
         }
-        if let speed = port.identity?.megabitsPerSecond { details.append(rate(speed)) }
         return details.isEmpty ? L10n.text("Cable.unknown") : details.joined(separator: " · ")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label(L10n.format("Cable.port", port.id), systemImage: "cable.connector").font(.headline)
+                VStack(alignment: .leading, spacing: 3) {
+                    Label(L10n.format("Cable.port", port.id), systemImage: "cable.connector").font(.headline)
+                    if let placement { Text(placement).font(.callout).foregroundStyle(.secondary) }
+                }.accessibilityElement(children: .combine)
                 Spacer()
-                Text(L10n.text("Cable.online")).font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text(port.awaitingPeer
+                    ? (port.identity == nil ? "Cable.contact" : "Cable.identified") : "Cable.online"))
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            HStack(alignment: .top, spacing: 4) {
-                metric("Cable.selected",
-                       port.selected?.power ?? "—", color: .green)
-                metric("Cable.usb", usb, color: .cyan)
-                metric("Cable.video", port.displayMbps.map(rate) ?? (port.display ? "DP" : "—"), color: .blue)
-            }
-            if let profile = port.selected {
-                line("Cable.power", profile.profile)
-            }
-            if let lanes = port.lanes, let speed = port.laneMbps {
-                line("Cable.dp", "\(lanes) × " + rate(speed))
-            }
-            if port.display && port.lanes == 4 && port.usb2 && !port.usb3 && !port.fabric {
-                Text(L10n.text("Cable.lanes")).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if !port.profiles.isEmpty {
-                DisclosureGroup(isExpanded: $expanded) {
-                    VStack(spacing: 6) {
-                        ForEach(Array(port.profiles.enumerated()), id: \.offset) { _, profile in
-                            HStack {
-                                Text(profile.profile)
-                                Spacer()
-                                if port.selected == profile {
-                                    Image(systemName: "checkmark").accessibilityLabel(L10n.text("Cable.selected"))
-                                }
-                                Text(profile.power)
-                            }.font(.callout).monospacedDigit().accessibilityElement(children: .combine)
-                        }
-                    }.padding(.top, 6)
-                } label: { Text(L10n.text("Cable.options")).font(.callout) }
+            if !port.awaitingPeer {
+                HStack(alignment: .top, spacing: 4) {
+                    metric("Cable.selected",
+                           port.selected?.power ?? "—", color: .green)
+                    metric(port.usb2 && !port.usb3 && !port.fabric && port.usbMbps != nil
+                        ? "Cable.usb2Now" : "Cable.usb", usb, color: .cyan)
+                    metric("Cable.video", port.displayMbps.map { rate(Double($0)) } ?? (port.display ? "DP" : "—"), color: .blue)
+                }
+                if let profile = port.selected {
+                    line("Cable.power", profile.profile)
+                }
+                if let companion = port.compatibilityMbps {
+                    line("Cable.companion", rate(companion))
+                }
+                if let lanes = port.lanes, let speed = port.laneMbps {
+                    line("Cable.dp", "\(lanes) × " + rate(Double(speed)))
+                }
+                if port.display && port.lanes == 4 && port.usb2 && !port.usb3 && !port.fabric {
+                    Text(L10n.text("Cable.lanes")).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !port.profiles.isEmpty {
+                    DisclosureGroup(isExpanded: $expanded) {
+                        VStack(spacing: 6) {
+                            ForEach(Array(port.profiles.enumerated()), id: \.offset) { _, profile in
+                                HStack {
+                                    Text(profile.profile)
+                                    Spacer()
+                                    if port.selected == profile {
+                                        Image(systemName: "checkmark").accessibilityLabel(L10n.text("Cable.selected"))
+                                    }
+                                    Text(profile.power)
+                                }.font(.callout).monospacedDigit().accessibilityElement(children: .combine)
+                            }
+                        }.padding(.top, 6)
+                    } label: { Text(L10n.text("Cable.options")).font(.callout) }
+                }
             }
             Divider()
-            line("Cable.declared", capability)
-            if port.identity == nil {
-                Text(L10n.text("Cable.noMarker")).font(.caption).foregroundStyle(.secondary)
+            line(port.identity?.vendorReported == false ? "Cable.reported" : "Cable.declared", capability)
+            if port.identity?.vendorReported == false {
+                Text(L10n.text("Cable.unverified")).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let current = port.usbMbps, let rated = port.identity?.megabitsPerSecond,
+               current < Double(rated), !port.awaitingPeer {
+                Text(L10n.text("Cable.different")).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if port.awaitingPeer || port.identity == nil {
+                Text(L10n.text(port.awaitingPeer
+                    ? (port.identity == nil ? "Cable.contactHint" : "Cable.identifiedHint")
+                    : "Cable.noMarker")).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

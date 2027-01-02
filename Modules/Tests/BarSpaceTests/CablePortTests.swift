@@ -177,3 +177,132 @@ extension CablePortTests {
         #expect(!CablePorts.belongsToPort(1, parent: nil, type: "USB-C", builtIn: nil))
     }
 }
+
+extension CablePortTests {
+    @Test func singlePlugIsVisibleWithoutAnActiveDevice() {
+        var port = CablePort(id: 2, connected: false)
+        #expect(!port.detected)
+        var sample = CablePorts.Sources()
+        sample.contact = true
+        sample.resolve(&port)
+        #expect(port.detected && port.awaitingPeer)
+        #expect(port.identity == nil && port.selected == nil && port.usbMbps == nil)
+        var marked = CablePort(id: 3, connected: false)
+        marked.identity = CableIdentity.decode(sopPrime: [0x18001111, 0, 0, 0x84040])
+        #expect(marked.detected && marked.awaitingPeer)
+        #expect(marked.identity?.milliwatts == 100000 && marked.identity?.megabitsPerSecond == 480)
+        #expect(marked.selected == nil && marked.usbMbps == nil)
+        var peer = CablePort(id: 2, connected: true)
+        sample.partner = true
+        sample.resolve(&peer)
+        #expect(peer.detected && !peer.awaitingPeer)
+        #expect(!CablePort(id: 2, connected: false).detected)
+    }
+
+    @Test func parallelUSBLanesKeepBothRatesInEitherOrder() {
+        for fastFirst in [true, false] {
+            var port = CablePort(id: 1, connected: true)
+            var sample = CablePorts.Sources()
+            for fast in [fastFirst, !fastFirst] {
+                sample.recordUSB(fast: fast, description: fast ? "10 Gbps" : "480 Mbps (High Speed)")
+            }
+            sample.resolve(&port)
+            #expect(port.usbMbps == 10000 && port.compatibilityMbps == 480)
+            #expect(!port.awaitingPeer && port.identity == nil)
+            #expect(!sample.permitsFallback(for: port))
+        }
+    }
+
+    @Test func noDowngradeOrManufacturedLink() {
+        var port = CablePort(id: 1, connected: true)
+        var sample = CablePorts.Sources()
+        sample.recordUSB(fast: false, description: "480 Mbps (High Speed)")
+        sample.recordUSB(fast: true, description: "Unknown")
+        sample.resolve(&port)
+        #expect(port.usbMbps == nil && port.compatibilityMbps == 480)
+        sample.recordUSB(fast: true, description: "10 Gbps")
+        sample.resolve(&port)
+        #expect(port.usbMbps == nil && !sample.permitsFallback(for: port))
+        var detached = CablePort(id: 1, connected: false)
+        sample.resolve(&detached)
+        #expect(detached.usbMbps == nil && detached.compatibilityMbps == nil)
+    }
+
+    @Test func onlyRecognizedUSBLinkDescriptionsProduceNumbers() {
+        for (text, speed) in [("5 Gbps", 5000), ("10 Gb/s", 10000), ("20 Gbps", 20000)] {
+            #expect(CablePorts.linkMbps(text, fast: true) == Double(speed))
+        }
+        #expect(CablePorts.linkMbps("12 Mbps (Full Speed)", fast: false) == 12)
+        #expect(CablePorts.linkMbps("1.5 Mbps (Low Speed)", fast: false) == 1.5)
+        for invalid in ["10 GB/s", "Up to 10 Gbps", "10 Gbps max", "10.5 Gbps", "480 Mbps",
+                        "0 Gbps", "30 Gbps", "10", "No Link", "5 Gbps (10 Gbps)"] {
+            #expect(CablePorts.linkMbps(invalid, fast: true) == nil)
+        }
+        #expect(CablePorts.linkMbps("10 Gbps", fast: false) == nil)
+    }
+}
+
+extension CablePortTests {
+    @Test func staleMarkerAfterUnplugAndReconnect() throws {
+        let old = try #require(CableIdentity.decode(sopPrime: [0x18001111, 0, 0, 0x84040]))
+        var plug = CablePort(id: 2, connected: false)
+        plug.identity = old
+        var sources = CablePorts.Sources()
+        sources.contact = true
+        sources.resolve(&plug)
+        #expect(plug.detected && plug.identity == old)
+        sources.contact = false
+        sources.resolve(&plug)
+        #expect(!plug.detected && plug.identity == nil)
+        sources.contact = true
+        sources.resolve(&plug)
+        #expect(plug.detected && plug.awaitingPeer && plug.identity == nil)
+        plug.identity = CableIdentity.decode(sopPrime: [0x18001111, 0, 0, 0x84021])
+        sources.resolve(&plug)
+        #expect(plug.identity?.milliwatts == 60000 && plug.identity?.megabitsPerSecond == 5000)
+    }
+    @Test func conflictingRateLabelsAreNotEvidence() {
+        #expect(CablePorts.linkMbps("480 Mbps (Low Speed)", fast: false) == nil)
+        #expect(CablePorts.linkMbps("12 Mbps (High Speed)", fast: false) == nil)
+        #expect(CablePorts.linkMbps("5 Gbps (SuperSpeedPlus)", fast: true) == nil)
+        #expect(CablePorts.linkMbps("10 Gbps (SuperSpeed)", fast: true) == nil)
+    }
+}
+
+extension CablePortTests {
+    @Test func portLocationRequiresMatchingNativeTypeAndNumber() {
+        let usb = Data([2,0,0,0])
+        let one = Data([1,0,0,0])
+        let two = Data([2,0,0,0])
+        let magSafe = Data([17,0,0,0])
+        let back = Data("left-back\0".utf8)
+        #expect(CablePorts.location(for: 1, number: one, type: usb, value: back) == .leftBack)
+        #expect(CablePorts.location(for: 2, number: two, type: usb, value: Data("left-front".utf8)) == .leftFront)
+        #expect(CablePorts.location(for: 3, number: 3, type: 2, value: "right") == .right)
+        #expect(CablePorts.location(for: 1, number: two, type: usb, value: back) == nil)
+        #expect(CablePorts.location(for: 1, number: one, type: magSafe, value: back) == nil)
+        #expect(CablePorts.location(for: 1, number: one, type: usb, value: "left\0right") == nil)
+        #expect(CablePorts.location(for: 1, number: Data([1]), type: usb, value: back) == nil)
+        #expect(CablePorts.location(for: 1, number: one, type: usb, value: "unknown") == nil)
+    }
+}
+
+extension CablePortTests {
+    @Test func validPassiveMarkerWithoutVendorIsNotAnActiveLink() throws {
+        let words: [UInt32] = [0x1c600000, 0, 0, 0x000a2644]
+        let bytes = words.map { value in withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        let marker = try #require(CablePorts.identity(["VDOs": bytes, "Product Type": 3, "Vendor ID": 0, "VDO Count": 4]))
+        #expect(marker.milliwatts == 240000 && marker.megabitsPerSecond == 80000)
+        #expect(CablePorts.identity(["VDOs": bytes, "Vendor ID": 10]) == nil)
+        #expect(CableIdentity.decode(sopPrime: [0x1c600000, 0, 0, 0x40]) == nil)
+        #expect(CableIdentity.decode(sopPrime: [0x1c600000, 0, 0, 0x82644]) == nil)
+        #expect(CableIdentity.decode(sopPrime: [0x1c600000, 0, 0, 0xa2647]) == nil)
+        var p = CablePort(id: 3, connected: true)
+        p.identity = marker
+        var sources = CablePorts.Sources()
+        sources.recordUSB(fast: false, description: "480 Mbps (High Speed)")
+        sources.resolve(&p)
+        #expect(p.usbMbps == 480 && p.compatibilityMbps == nil)
+        #expect(p.identity?.megabitsPerSecond == 80000 && p.selected == nil)
+    }
+}

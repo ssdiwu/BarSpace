@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.7 (3) Daily · 每日版 · 33
+
+- [接口与线材](doc/GETTING_STARTED-zh.md#cables) 可在只接一端时读取系统提供的被动线材标称。未读到标记时仍能展示已检测到的插入。
+- 接口卡片显示机身位置。USB 3 主链路与 USB 2 兼容链路分别显示实际连接速率。修正插拔交替时的过期标记和速率冲突。
+- 线材电子标记未提供厂商信息时，仍可查看完整且一致的自报规格。当前连接速率与标称上限分开显示。
+- [Ports & Cables](doc/GETTING_STARTED.md#cables) can identify a single-ended plug and supported cable markings. The panel now shows reported physical positions and separate USB 3 and USB 2 link rates.
+
 ## 0.1.7 (2) Daily · 每日版 · 32
 
 - [接口与线材](doc/GETTING_STARTED-zh.md#cables)　默认关闭。按 USB-C 端口查看供电档位、USB 速率与 DP 视频带宽。线材标称来自可识别的电子标记。整机协商上限与实时外接输入分开显示。
