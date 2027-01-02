@@ -20,7 +20,7 @@
 | 通道 | 主要区别 |
 | --- | --- |
 | [稳定版 0.1.7 · 全局 31](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.7) | 新增[快速截图与标注](doc/GETTING_STARTED-zh.md#capture)。[灵动岛](doc/GETTING_STARTED-zh.md#compact)每侧最多显示两行，点击读数打开详情。菜单栏与灵动岛可分别设字体、宽度和背景。 |
-| [每日版 34](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.7-daily.34) | 在「设置 → 关于」选择每日版。在「接口与线材」底部展开「查看接口规格与排查建议」，对照 Apple 标称、当前连接和线材规格。 |
+| [每日版 35](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.7-daily.35) | 在「设置 → 关于」选择每日版。「接口与线材」展开时固定标题和工具栏，收起后恢复原位置，补充单端插线提示。 |
 
 [安全升级](doc/GETTING_STARTED-zh.md#updates) · [灵动岛和程序坞](doc/GETTING_STARTED-zh.md#compact) · [背景与磨砂](doc/GETTING_STARTED-zh.md#backgrounds) · [插件兼容](doc/PLUGIN_DEVELOPMENT-zh.md#metadata-compatibility) · [历版更新](CHANGELOG.md)
 
@@ -50,7 +50,7 @@
 | --- | --- |
 | [剪贴板](doc/GETTING_STARTED-zh.md#shelf) | 选择自动记录或手动暂存，固定常用内容后仍可在最近复制里找到。 |
 | [微信复制](doc/GETTING_STARTED-zh.md#wechat) | 主动分享选中的消息与附件，切到目标应用粘贴一个 ZIP。 |
-| [接口与线材](doc/GETTING_STARTED-zh.md#cables) · 每日版 34 | 查看每个 USB-C 连接的供电档位、USB 速率、视频带宽和线材标称。 |
+| [接口与线材](doc/GETTING_STARTED-zh.md#cables) · 每日版 35 | 查看每个 USB-C 连接的供电档位、USB 速率、视频带宽和线材标称。 |
 | [睡眠模式](doc/GETTING_STARTED-zh.md#awake) | 保持开盖，让任务在熄屏后继续运行，也可以让屏幕常亮。 |
 | [擦拭模式](doc/GETTING_STARTED-zh.md#cleaning) | 临时屏蔽键盘和指针输入，连续按住 Esc 三秒可提前退出。 |
 

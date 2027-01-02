@@ -20,7 +20,7 @@
 | Channel | What you get |
 | --- | --- |
 | [Stable 0.1.7 · build 31](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.7) | Try [Quick Capture](doc/GETTING_STARTED.md#capture) and up to two clickable readings per side of the [island](doc/GETTING_STARTED.md#compact). Set fonts, widths and backgrounds separately for the menu bar and island. |
-| [Daily 34](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.7-daily.34) | Choose Daily in Settings → About. Expand the new row in Ports & Cables to compare Apple specifications, the current link and cable ratings. |
+| [Daily 35](https://github.com/ssdiwu/BarSpace/releases/tag/v0.1.7-daily.35) | Choose Daily in Settings → About. Ports & Cables keeps the title and toolbar in view and explains why some single-ended cables are undetectable. |
 
 [Update safely](doc/GETTING_STARTED.md#updates) · [Island and Dock](doc/GETTING_STARTED.md#compact) · [Backgrounds](doc/GETTING_STARTED.md#backgrounds) · [Plugin compatibility](doc/PLUGIN_DEVELOPMENT.md#metadata-compatibility) · [Release history](CHANGELOG.md)
 
@@ -50,7 +50,7 @@ BarSpace includes five system monitors. In **Settings → Plugins → All**, you
 | --- | --- |
 | [Clipboard](doc/GETTING_STARTED.md#shelf) | Choose optional history or manual capture. Pin an item to the Shelf and keep it in Recents. |
 | [WeChat Copy](doc/GETTING_STARTED.md#wechat) | Share selected messages and attachments, then paste one ZIP into an app of your choice. |
-| [Ports & Cables](doc/GETTING_STARTED.md#cables) · Daily 34 | Check USB-C power profiles, USB link speed, DisplayPort bandwidth and cable ratings. |
+| [Ports & Cables](doc/GETTING_STARTED.md#cables) · Daily 35 | Check USB-C power profiles, USB link speed, DisplayPort bandwidth and cable ratings. |
 | [Sleep Mode](doc/GETTING_STARTED.md#awake) | Keep a task running with the lid open while the display sleeps, or keep the display on. |
 | [Cleaning Mode](doc/GETTING_STARTED.md#cleaning) | Temporarily block keyboard and pointer input. Hold Esc for three seconds to exit early. |
 

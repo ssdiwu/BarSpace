@@ -73,7 +73,7 @@
 "Cable.thisPort" = "本口上限";
 "Cable.unmapped" = "位置或配置未确认";
 "Cable.currentLink" = "当前连接";
-"Cable.idle" = "未检测到连接";
+"Cable.idle" = "未收到连接信号";
 "Cable.waiting" = "等待设备接入";
 "Cable.fabricUnknown" = "USB4 / 雷雳 · 速率未知";
 "Cable.usb3Unknown" = "USB 3 · 速率未知";
@@ -91,3 +91,4 @@
 "Cable.atUSB10" = "当前已达到本口 10 Gb/s 的上限。换用更快的线材也无法提高本口上限。";
 "Cable.hostConflict" = "当前协议与本口标称不一致。请检查接口位置并重新连接，暂时无法判断瓶颈。";
 "Cable.partial" = "系统返回了 %d 个接口，与标称数量不一致。未列出的接口状态未知。";
+"Cable.singleEnd" = "部分线材只插一端时，Mac 无法识别。请接上另一端再查看。";

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import BarSpaceCore
 import BarSpaceSystem
@@ -6,6 +7,15 @@ struct CableInspector: View {
     static let anchor = "cables.inspector"
     let ports: [CablePort]
     @Binding var expanded: Bool
+    var host: CableHost = .current
+
+    // The main empty state already explains single-ended plugs. A working
+    // neighbor should not suppress this explanation for the other ports.
+    var showsContactHint: Bool {
+        let missing = ports.count < (host.specification?.count ?? 0)
+        return (!ports.isEmpty && (missing || ports.contains(where: { !$0.detected }))) &&
+            (expanded || ports.contains(where: { $0.detected }))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -27,9 +37,114 @@ struct CableInspector: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier(Self.anchor)
             .accessibilityValue(L10n.text(expanded ? "Cable.expanded" : "Cable.collapsed"))
-            .id(Self.anchor)
+            .background(CableDisclosurePosition(expanded: expanded, ports: ports))
             if expanded {
-                CableSpecifications(host: .current, ports: ports)
+                CableSpecifications(host: host, ports: ports)
+            }
+            if showsContactHint {
+                Text(L10n.text("Cable.singleEnd"))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// The click changes both the document height and the NSPanel frame.
+/// Read the actual clip rectangle after layout, not the old window height.
+/// Only a user toggle may scroll. Background refreshes leave the reader alone.
+struct CableDisclosurePosition: NSViewRepresentable {
+    let expanded: Bool
+    let ports: [CablePort]
+
+    func makeNSView(context: Context) -> Marker { Marker() }
+    func updateNSView(_ marker: Marker, context: Context) { marker.update(expanded, ports: ports) }
+
+    final class Marker: NSView {
+        private var snapshot: [CablePort] = []
+        private var lastState: Bool?
+        private var lastHeight: CGFloat?
+        private var restoreY: CGFloat?
+        private var pendingToggle = false
+        private var queued = false
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self, name: NSView.frameDidChangeNotification, object: nil)
+            guard window != nil, let scroll = enclosingScrollView, let doc = scroll.documentView else { return }
+            // Document growth and a panel resize can arrive in either order.
+            // Only observe these two views, never ordinary scroll gestures.
+            for view in [doc, scroll.contentView] {
+                center.addObserver(self, selector: #selector(frameChanged),
+                                   name: NSView.frameDidChangeNotification, object: view)
+            }
+            frameChanged()
+        }
+
+        func update(_ expanded: Bool, ports: [CablePort] = []) {
+            let old = lastState
+            lastState = expanded
+            defer { snapshot = ports }
+            guard let old else {
+                lastHeight = enclosingScrollView?.documentView?.bounds.height
+                return
+            }
+            guard old != expanded else {
+                // A short report may fit without scrolling. Never use its
+                // unfinished request to reposition a new port snapshot.
+                if pendingToggle && snapshot != ports {
+                    pendingToggle = false
+                    if !expanded { restoreY = nil }
+                }
+                return
+            }
+            // If layout coalesces two opposite toggles, the first one
+            // never moved the clip. Cancel both, so a subsequent refresh
+            // cannot apply a stale offset. Keep the original return point
+            // when an in-flight collapse is cancelled by reopening.
+            if pendingToggle {
+                pendingToggle = false
+                if !expanded { restoreY = nil }
+            } else {
+                if expanded { restoreY = enclosingScrollView?.contentView.bounds.minY }
+                pendingToggle = true
+            }
+            frameChanged()
+        }
+
+        @objc private func frameChanged() {
+            guard !queued else { return }
+            queued = true
+            DispatchQueue.main.async { [weak self] in
+                self?.reconcile()
+            }
+        }
+
+        private func reconcile() {
+            queued = false
+            guard window != nil, let scroll = enclosingScrollView, let doc = scroll.documentView else { return }
+            let clip = scroll.contentView
+            let height = doc.bounds.height
+            var target = clip.bounds
+            // SwiftUI can first pad a short document to the viewport,
+            // then lay out the report. Only scroll once it has a range.
+            if pendingToggle, let expanded = lastState, lastHeight != height,
+               !expanded || height > target.height {
+                let mark = convert(bounds, to: doc)
+                let top = doc.isFlipped ? mark.minY : mark.maxY - target.height
+                target.origin.y = expanded ? top : (restoreY ?? 0)
+                if !expanded { restoreY = nil }
+                pendingToggle = false
+            }
+            if !pendingToggle { lastHeight = height }
+            target.origin.y = min(max(0, target.minY), max(0, height - target.height))
+            let origin = clip.constrainBoundsRect(target).origin
+            if clip.bounds.origin != origin {
+                clip.scroll(to: origin)
+                scroll.reflectScrolledClipView(clip)
             }
         }
     }

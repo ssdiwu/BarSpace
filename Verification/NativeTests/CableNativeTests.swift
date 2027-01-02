@@ -416,5 +416,350 @@ extension CableNativeTests {
         activate(L10n.text("Cable.hideSpecs"))
         try await settle()
         #expect(abs(size.height - before) <= 1)
+        #expect(abs(scroller.contentView.bounds.minY - previousOffset) <= 1)
+    }
+}
+
+extension CableNativeTests {
+    @Test func resizableMenuPanelStaysUnderTheMenuOnRepeatedToggles() async throws {
+        _ = NSApplication.shared
+        let screen = try #require(NSScreen.screens.first)
+        let model = AppModel()
+        try #require(model.testing)
+        let controller = PanelController(model)
+        defer { controller.close(); model.stop() }
+        var sample = Readings()
+        sample.battery.present = true
+        sample.battery.plugged = true
+        sample.battery.inputWatts = 24.5
+        sample.battery.contract = AdapterContract(millivolts: 20000, milliamps: 5000)
+        model.setBatteryPreview(sample, history: History())
+        var ports = inspectionPorts()
+        ports[0].selected = sample.battery.contract
+        ports[0].profiles = [try #require(sample.battery.contract)]
+        ports[1] = CablePort(id: 2, connected: false)
+        ports[1].location = .leftFront
+        model.cables.setPreview(ports)
+        let origin = MenuAnchor(screen: screen, column: .init(x: screen.visibleFrame.midX,
+            y: screen.visibleFrame.maxY + 2, width: 35, height: 22))
+        let window = controller.prepare(.detail(.cables), anchor: origin)
+        let standard = try #require(window.contentView as? NSHostingView<PanelView>)
+        let view = NSHostingView(rootView: standard.rootView
+            .environment(\.accessibilityEnabled, true)
+            .background(Color(nsColor: .windowBackgroundColor)))
+        view.sizingOptions = []
+        view.frame = standard.frame
+        window.contentView = view
+        func settle() async throws {
+            view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(200))
+            view.layoutSubtreeIfNeeded()
+        }
+        func scroll(in node: NSView) -> NSScrollView? {
+            if let found = node as? NSScrollView { return found }
+            for child in node.subviews {
+                if let found = scroll(in: child) { return found }
+            }
+            return nil
+        }
+        try await settle()
+        let scroller = try #require(scroll(in: view))
+        let document = try #require(scroller.documentView)
+        let before = window.frame
+        let chrome = before.height - scroller.contentView.bounds.height
+        #expect(chrome >= 90 && chrome <= 92)
+        func check(_ stage: String, collapsed: Bool) throws {
+            let viewport = scroller.contentView.bounds
+            let height = document.frame.height
+            print("PORT-PANEL", stage, "height", window.frame.height, "top", window.frame.maxY,
+                  "clip", viewport.minY, viewport.height, "document", height, "host",view.frame)
+            #expect(!window.isVisible)
+            #expect(abs(window.frame.maxY - before.maxY) < 1.1)
+            #expect(abs(view.frame.height - window.frame.height) < 1.1)
+            #expect(abs(viewport.height + chrome - window.frame.height) < 1.1)
+            #expect(viewport.minY >= -1 && viewport.minY <= max(0, height - viewport.height) + 1)
+            #expect(abs(viewport.height - height) < 1.1 || height > viewport.height)
+            let frame = scroller.convert(scroller.bounds, to: nil)
+            #expect(frame.minY >= 38 && frame.minY <= 41)
+            #expect(abs(window.frame.height - frame.maxY - 51) <= 1.1)
+            if collapsed {
+                #expect(abs(window.frame.height - before.height) <= 1)
+                #expect(abs(viewport.minY) <= 1)
+            }
+            guard ["initial", "open1", "closed1", "closed5"].contains(stage) else { return }
+            let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().appendingPathComponent(".build/NativeViews")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: image)
+            let bytes = try #require(image.representation(using: .png, properties: [:]))
+            #expect(bytes.count > 1_000)
+            try bytes.write(to: dir.appendingPathComponent("CablePanel-\(stage).png"), options: .atomic)
+        }
+        func press(_ label: String) throws {
+            for y in stride(from: 10, through: Int(window.frame.height) - 5, by: 5) {
+                let point = window.convertPoint(toScreen: NSPoint(x: 74, y: y))
+                let hit = view.accessibilityHitTest(point) as AnyObject?
+                if hit?.accessibilityIdentifier?() == CableInspector.anchor {
+                    #expect(hit?.accessibilityLabel?() == label)
+                    _ = hit?.accessibilityPerformPress?()
+                    return
+                }
+            }
+            Issue.record("Could not reach the disclosure from the visible menu panel.")
+        }
+        try check("initial", collapsed: true)
+        for i in 1...5 {
+            try press(L10n.text("Cable.showSpecs"))
+            try await settle()
+            try check("open\(i)", collapsed: false)
+            #expect(window.frame.height <= 560)
+            if i == 2 {
+                // A fresh snapshot must not return the scroll position to the button.
+                var next = ports
+                next[0].usbMbps = 5000
+                let savedY = scroller.contentView.bounds.minY
+                model.cables.setPreview(next)
+                try await settle()
+                #expect(abs(scroller.contentView.bounds.minY - savedY) <= 1)
+                model.cables.setPreview(ports)
+                try await settle()
+            }
+            try press(L10n.text("Cable.hideSpecs"))
+            try await settle()
+            try check("closed\(i)", collapsed: true)
+        }
+    }
+}
+
+extension CableNativeTests {
+    @Test func aLiveNeighborDoesNotHideSingleEndHelp() {
+        let fixture = inspectionPorts()
+        let signal = fixture[0], silent = fixture[2]
+        var marked = silent
+        marked.identity = CableIdentity.decode(sopPrime: [0x18001111, 0, 0, 0x84040])
+        #expect(!silent.detected && silent.linkDescription == L10n.text("Cable.idle"))
+        #expect(marked.detected && marked.awaitingPeer)
+        for open in [false, true] {
+            let state = Binding.constant(open)
+            #expect(CableInspector(ports: [signal, silent], expanded: state).showsContactHint)
+            let pair = CableHost(identifier: "MacBookAir10,1")
+            #expect(!CableInspector(ports: [signal, marked], expanded: state, host: pair).showsContactHint)
+            #expect(CableInspector(ports: [signal], expanded: state, host: pair).showsContactHint)
+            #expect(!CableInspector(ports: [], expanded: state).showsContactHint)
+            #expect(CableInspector(ports: [silent], expanded: state).showsContactHint == open)
+        }
+    }
+}
+
+extension CableNativeTests {
+    /// Use the controller's actual hosting view, without forcing layout
+    /// between the press and the subsequent frame/viewport observations.
+    @Test func longCablePanelResizesOnDisconnectAndRestoresScroll() async throws {
+        _ = NSApplication.shared
+        let model = AppModel()
+        try #require(model.testing)
+        let screen = try #require(NSScreen.screens.first)
+        let controller = PanelController(model)
+        defer { controller.close(); model.stop() }
+        var ports = inspectionPorts()
+        ports[2] = CablePort(id: 3, connected: true)
+        ports[2].location = .right
+        ports[2].usb2 = true
+        ports[2].usbMbps = 480
+        ports[2].identity = CableIdentity.decode(sopPrime: [0x1c600000, 0, 0, 0xa2644])
+        model.cables.setPreview(ports)
+        let anchor = MenuAnchor(screen: screen, column: CGRect(x: screen.visibleFrame.midX,
+            y: screen.visibleFrame.maxY + 2, width: 28, height: 22))
+        let window = controller.prepare(.detail(.cables), anchor: anchor)
+        let host = try #require(window.contentView as? NSHostingView<PanelView>)
+        try await Task.sleep(for: .milliseconds(160))
+        func scroll(_ view: NSView) -> NSScrollView? {
+            if let target = view as? NSScrollView { return target }
+            for child in view.subviews {
+                if let target = scroll(child) { return target }
+            }
+            return nil
+        }
+        let scroller = try #require(scroll(host))
+        let clip = scroller.contentView
+        let doc = try #require(scroller.documentView)
+        let top = window.frame.maxY
+        func check(_ stage: String) {
+            print("PORT-HOST", stage, "panel",window.frame.height,"top",window.frame.maxY,
+                  "content",doc.frame.height, "viewport",clip.bounds.minY,clip.bounds.height)
+            #expect(!window.isVisible && window.contentView === host)
+            #expect(abs(window.frame.maxY - top) < 1.1 && window.frame.height <= 560)
+            #expect(clip.bounds.minY >= -1 && clip.bounds.maxY <= doc.frame.height + 1)
+            #expect(abs(clip.bounds.height + 91 - window.frame.height) <= 1.1)
+        }
+        func press() throws {
+            let rect = scroller.convert(scroller.bounds, to: nil)
+            for y in stride(from: Int(rect.minY) + 1, to: Int(rect.maxY), by: 4) {
+                let point = window.convertPoint(toScreen: NSPoint(x: 76, y: y))
+                let hit = host.accessibilityHitTest(point) as AnyObject?
+                guard hit?.accessibilityIdentifier?() == CableInspector.anchor else { continue }
+                print("PORT-PRESS", y, hit?.accessibilityLabel?() ?? "-")
+                try #require(hit?.accessibilityPerformPress?() == true)
+                return
+            }
+            Issue.record("No reachable disclosure in the original panel")
+        }
+        func bottom() {
+            doc.scrollToVisible(CGRect(x: 0, y: doc.bounds.maxY - 2, width: 1, height: 2))
+        }
+        bottom()
+        try await Task.sleep(for: .milliseconds(100))
+        check("before")
+        let saved = clip.bounds.minY
+        #expect(saved > 0)
+        try press()
+        try await Task.sleep(for: .milliseconds(130))
+        check("expanded")
+        #expect(clip.bounds.minY > saved)
+        try press()
+        try await Task.sleep(for: .milliseconds(130))
+        check("restored")
+        #expect(abs(clip.bounds.minY - saved) <= 1)
+        try press()
+        try await Task.sleep(for: .milliseconds(130))
+        bottom()
+        var empty = CablePort(id: 2, connected: false)
+        empty.location = .leftFront
+        model.cables.setPreview([ports[0],empty])
+        try await Task.sleep(for: .milliseconds(180))
+        check("disconnected")
+        bottom()
+        try await Task.sleep(for: .milliseconds(80))
+        try press()
+        try await Task.sleep(for: .milliseconds(150))
+        check("short")
+        let legalOffset = min(saved, max(0, doc.frame.height - clip.bounds.height))
+        #expect(abs(clip.bounds.minY - legalOffset) <= 1 && window.frame.height < 560)
+        try press()
+        _ = controller.prepare(.detail(.cpu), anchor: anchor)
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(model.panel == .detail(.cpu))
+        #expect(window.contentView !== host)
+        _ = controller.prepare(.detail(.cables), anchor: anchor)
+        try await Task.sleep(for: .milliseconds(140))
+        let reopened = window.frame
+        let replacement = try #require(window.contentView as? NSHostingView<PanelView>)
+        #expect(replacement !== host)
+        // Replay a measurement that arrived from the retired cable host
+        // after the same route has been installed again.
+        host.rootView.resize(119)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(window.frame == reopened)
+        #expect(window.contentView === replacement)
+    }
+}
+
+extension CableNativeTests {
+    @Test func delayedDocumentAndViewportUpdatesCannotLeaveBlankSpace() async throws {
+        final class Document: NSView { override var isFlipped: Bool { true } }
+        _ = NSApplication.shared
+        let rect = NSRect(x: 0, y: 0, width: 400, height: 484)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let scroll = NSScrollView(frame: rect)
+        let document = Document(frame: rect)
+        scroll.documentView = document
+        window.contentView = scroll
+        let marker = CableDisclosurePosition.Marker(frame: CGRect(x: 18, y: 410, width: 364, height: 28))
+        document.addSubview(marker)
+        marker.update(false)
+        func settle() async throws { try await Task.sleep(for: .milliseconds(70)) }
+        try await settle()
+        let clip = scroll.contentView
+        marker.update(true)
+        try await settle()
+        #expect(clip.bounds.minY == 0)
+        document.setFrameSize(.init(width: 400, height: 824))
+        try await settle()
+        #expect(abs(clip.bounds.minY - 340) <= 1)
+        window.setContentSize(.init(width: 400, height: 553))
+        try await settle()
+        #expect(clip.bounds.height == 553)
+        #expect(abs(clip.bounds.minY - 271) <= 1)
+        marker.update(false)
+        // Collapse while the window still has the expanded height.
+        document.setFrameSize(rect.size)
+        try await settle()
+        window.setContentSize(rect.size)
+        try await settle()
+        #expect(abs(clip.bounds.minY) <= 1)
+        marker.update(true)
+        marker.update(false)
+        document.setFrameSize(.init(width: 400, height: 824))
+        try await settle()
+        #expect(abs(clip.bounds.minY) <= 1)
+        // Both state changes can land before the next document layout.
+        // A later device refresh must not resurrect the old reading position.
+        clip.scroll(to: .init(x: 0, y: 171))
+        scroll.reflectScrolledClipView(clip)
+        #expect(clip.bounds.minY == 171)
+        marker.update(true)
+        marker.update(false)
+        try await settle()
+        clip.scroll(to: .init(x: 0, y: 40))
+        scroll.reflectScrolledClipView(clip)
+        document.setFrameSize(.init(width: 400, height: 900))
+        try await settle()
+        #expect(abs(clip.bounds.minY - 40) <= 1)
+
+        // Viewport first, followed by a delayed change in document size.
+        marker.update(true)
+        window.setContentSize(.init(width: 400, height: 553))
+        try await settle()
+        #expect(abs(clip.bounds.minY - 40) <= 1)
+        document.setFrameSize(.init(width: 400, height: 1190))
+        try await settle()
+        #expect(abs(clip.bounds.minY - 410) <= 1)
+        marker.update(false)
+        marker.update(true)
+        try await settle()
+        document.setFrameSize(.init(width: 400, height: 1140))
+        try await settle()
+        #expect(abs(clip.bounds.minY - 410) <= 1)
+        marker.update(false)
+        document.setFrameSize(.init(width: 400, height: 900))
+        try await settle()
+        #expect(abs(clip.bounds.minY - 40) <= 1)
+        marker.removeFromSuperview()
+        for early in [false, true] {
+            let small = NSSize(width: 400, height: 300)
+            window.setContentSize(small)
+            document.setFrameSize(small)
+            clip.scroll(to: .zero)
+            let fresh = CableDisclosurePosition.Marker(frame: CGRect(x: 18, y: 260, width: 364, height: 28))
+            document.addSubview(fresh)
+            fresh.update(false)
+            if !early { try await settle() }
+            fresh.update(true)
+            try await settle()
+            window.setContentSize(.init(width: 400, height: 460))
+            if !early { document.setFrameSize(.init(width: 400, height: 460)) }
+            try await settle()
+            #expect(clip.bounds.minY == 0)
+            document.setFrameSize(.init(width: 400, height: 1000))
+            try await settle()
+            print("PORT-STAGED early", early, "offset", clip.bounds.minY)
+            #expect(abs(clip.bounds.minY - 260) <= 1)
+            fresh.update(false)
+            document.setFrameSize(small)
+            try await settle()
+            fresh.update(true)
+            document.setFrameSize(.init(width: 400, height: 460))
+            try await settle()
+            fresh.update(true, ports: [CablePort(id: 2, connected: true)])
+            document.setFrameSize(.init(width: 400, height: 1000))
+            try await settle()
+            #expect(clip.bounds.minY == 0)
+            fresh.removeFromSuperview()
+        }
+        #expect(!window.isVisible)
+        print("PORT-DELAYED frame sequence complete", clip.bounds)
     }
 }

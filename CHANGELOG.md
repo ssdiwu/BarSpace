@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.7 (5) Daily · 每日版 · 35
+
+- 修正「接口与线材」展开规格区域时面板拉长、底部留白和收起后内容错位的问题。标题和工具栏保持可见，收起后恢复展开前的阅读位置。
+- 无连接信号的端口不再让用户猜测是否插线。即使其他接口已连接，也会提示有些线材需接上另一端后才能识别。
+
+[Ports & Cables](doc/GETTING_STARTED.md#cables) keeps the title and toolbar visible and restores the previous scroll position on collapse. A no-signal message explains why a cable with one end disconnected may be invisible to macOS, even when another port is in use.
+
 ## 0.1.7 (4) Daily · 每日版 · 34
 
 - [接口与线材](doc/GETTING_STARTED-zh.md#cables)底部增加「查看接口规格与排查建议」，保留已连接和空闲接口的位置，可点开 Apple 技术规格原文。

@@ -107,28 +107,31 @@ struct PanelView: View {
     var navigation = SettingsNavigation()
     let resize: (CGFloat) -> Void
 
-    @State private var inspectingCables = false
+    @Environment(\.pixelLength) private var pixel
+    private static let titleHeight: CGFloat = 40
+    private static let titleInset: CGFloat = 4
+    private static let toolsHeight: CGFloat = 39
 
-    @ViewBuilder var body: some View {
-        if route == .detail(.cables) {
-            ScrollViewReader { reader in
-                panel.onChange(of: inspectingCables) { _, expanded in
-                    if expanded { reader.scrollTo(CableInspector.anchor, anchor: .top) }
-                }
-            }
-        } else {
-            panel
-        }
-    }
-
-    private var panel: some View {
+    var body: some View {
         let shape = PanelBackdrop(tip: size.tip)
-        return ScrollView(.vertical) {
-            contents(inspecting: $inspectingCables)
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { resize(ceil($0) + 7) }
+        return Group {
+            if route == .detail(.cables) {
+                // Keep navigation and shortcuts reachable above and below
+                // the independently scrolling port reports.
+                VStack(spacing: 0) {
+                    titleBar
+                    scrolling(details, fixedHeight: Self.titleHeight + Self.titleInset + Self.toolsHeight + pixel)
+                    tools
+                }
+                #if BARSPACE_NATIVE_TESTS
+                // The test panel stays offscreen. Expose its controls for
+                // accessibility hit-testing without replacing its host.
+                .environment(\.accessibilityEnabled, true)
+                #endif
+            } else {
+                scrolling(contents, fixedHeight: 0)
+            }
         }
-        .scrollDisabled(route != .detail(.shelf) && size.height <= size.maximum)
         .padding(.top, 7)
         .modifier(PanelSurface(shape: shape, opacity: model.prefs.panelOpacity,
                                frost: model.prefs.panelFrost, reduceTransparency: reduceTransparency))
@@ -136,76 +139,95 @@ struct PanelView: View {
         .accessibilityLabel(route.title)
     }
 
-    // Size probes can render the collapsed content without reading @State
-    // from a PanelView that is not mounted in the SwiftUI hierarchy.
-    var contents: some View { contents(inspecting: .constant(false)) }
+    private func scrolling<Content: View>(_ content: Content, fixedHeight: CGFloat) -> some View {
+        ScrollView(.vertical) {
+            content
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height + fixedHeight } action: {
+                    resize(ceil($0) + 7)
+                }
+        }
+        .scrollDisabled(route != .detail(.shelf) && size.height <= size.maximum)
+    }
 
-    private func contents(inspecting: Binding<Bool>) -> some View {
+    var contents: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 7) {
-                if let plugin = route.plugin {
-                    SmallIcon(L10n.text("UI.panel.back"), "chevron.left", size: 13) { model.reveal(.overview) }
-                        .focusEffectDisabled(!navigation.usingKeyboard)
-                    Image(systemName: plugin.symbol).foregroundStyle(plugin.tint)
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .foregroundStyle(.secondary).padding(.leading, 6).accessibilityHidden(true)
-                }
-                Text(route.title).font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                Spacer()
-                if let plugin = route.plugin {
-                    SmallIcon(L10n.format("UI.panel.pluginSettings", plugin.title), "slider.horizontal.3") { model.go(.plugin(plugin)) }
-                } else {
-                    SmallIcon(L10n.text("UI.panel.plugins"), "puzzlepiece.extension") { model.go(.plugins) }
-                }
-                SmallIcon(L10n.text("UI.panel.close"), "xmark", size: 11) { model.actions?.hidePanel() }
-            }.frame(height: 40).padding(.horizontal, 11).padding(.top, 4)
-            Group {
-                switch route {
-                case .overview: OverviewView(model: model)
-                case .detail(.wipe): WipePicker(model: model)
-                case .detail(.shelf): ShelfView(model: model)
-                case .detail(.cables): CablePanel(model: model, inspecting: inspecting)
-                case .detail(.awake): AwakeControls(model: model)
-                case .detail(.wechat):
-                    JumpRow(text: L10n.format("UI.panel.pluginSettings", PluginID.wechat.title), symbol: "doc.on.clipboard") { model.go(.plugin(.wechat)) }
-                case .detail(let id): StatusDetails(model: model, id: id)
-                }
-            }
-            .padding(.horizontal, route == .overview ? 14 : 18)
-            .padding(.top, route == .overview ? 1 : 7)
-            .padding(.bottom, 14)
-            PanelSeparator().padding(.horizontal, 18)
-            HStack(spacing: 5) {
-                ForEach(model.prefs.tools(at: .shortcuts).filter { $0 != route.plugin }) { id in
-                    Button { model.openTool(id, at: .shortcuts) } label: {
-                        let active = id == .awake && model.awake.running
-                        Label(id.shortcutTitle,
-                              systemImage: id == .awake ? model.awake.state.symbol : id.symbol)
-                            .labelStyle(.titleAndIcon)
-                            .lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 5).frame(height: 25)
-                            .foregroundStyle(active ? Color.accentColor : .secondary)
-                            .accessibilityLabel(id == .awake ? id.title + " · " + model.awake.state.label : id.title)
-                    }.buttonStyle(QuietPress())
-                }
-                Spacer()
-                Button {
-                    if let id = route.plugin, id == .battery || !id.isMetric { model.go(.plugin(id)) }
-                    else { model.go(.menu, edit: route.plugin) }
-                } label: {
-                    Label(L10n.text("UI.panel.settings"), systemImage: "gearshape").padding(.horizontal, 7).frame(height: 25)
-                        .overlay(alignment: .topTrailing) {
-                            if model.updates.availableVersion != nil {
-                                Circle().fill(.red).frame(width: 6, height: 6).accessibilityHidden(true)
-                            }
-                        }
-                        .accessibilityHint(model.updates.availableVersion == nil ? "" : model.updates.actionTitle)
-                }.buttonStyle(QuietPress())
-            }.font(.system(size: 12)).foregroundStyle(.secondary)
-                .padding(.horizontal, 10).frame(height: 39)
+            titleBar
+            details
+            tools
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private var titleBar: some View {
+        HStack(spacing: 7) {
+            if let plugin = route.plugin {
+                SmallIcon(L10n.text("UI.panel.back"), "chevron.left", size: 13) { model.reveal(.overview) }
+                    .focusEffectDisabled(!navigation.usingKeyboard)
+                Image(systemName: plugin.symbol).foregroundStyle(plugin.tint)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: "square.grid.2x2.fill")
+                    .foregroundStyle(.secondary).padding(.leading, 6).accessibilityHidden(true)
+            }
+            Text(route.title).font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let plugin = route.plugin {
+                SmallIcon(L10n.format("UI.panel.pluginSettings", plugin.title), "slider.horizontal.3") { model.go(.plugin(plugin)) }
+            } else {
+                SmallIcon(L10n.text("UI.panel.plugins"), "puzzlepiece.extension") { model.go(.plugins) }
+            }
+            SmallIcon(L10n.text("UI.panel.close"), "xmark", size: 11) { model.actions?.hidePanel() }
+        }.frame(height: Self.titleHeight).padding(.horizontal, 11).padding(.top, Self.titleInset)
+    }
+
+    private var details: some View {
+        Group {
+            switch route {
+            case .overview: OverviewView(model: model)
+            case .detail(.wipe): WipePicker(model: model)
+            case .detail(.shelf): ShelfView(model: model)
+            case .detail(.cables): CablePanel(model: model)
+            case .detail(.awake): AwakeControls(model: model)
+            case .detail(.wechat):
+                JumpRow(text: L10n.format("UI.panel.pluginSettings", PluginID.wechat.title), symbol: "doc.on.clipboard") { model.go(.plugin(.wechat)) }
+            case .detail(let id): StatusDetails(model: model, id: id)
+            }
+        }
+        .padding(.horizontal, route == .overview ? 14 : 18)
+        .padding(.top, route == .overview ? 1 : 7)
+        .padding(.bottom, 14)
+    }
+
+    @ViewBuilder private var tools: some View {
+        PanelSeparator().padding(.horizontal, 18)
+        HStack(spacing: 5) {
+            ForEach(model.prefs.tools(at: .shortcuts).filter { $0 != route.plugin }) { id in
+                Button { model.openTool(id, at: .shortcuts) } label: {
+                    let active = id == .awake && model.awake.running
+                    Label(id.shortcutTitle,
+                          systemImage: id == .awake ? model.awake.state.symbol : id.symbol)
+                        .labelStyle(.titleAndIcon)
+                        .lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 5).frame(height: 25)
+                        .foregroundStyle(active ? Color.accentColor : .secondary)
+                        .accessibilityLabel(id == .awake ? id.title + " · " + model.awake.state.label : id.title)
+                }.buttonStyle(QuietPress())
+            }
+            Spacer()
+            Button {
+                if let id = route.plugin, id == .battery || !id.isMetric { model.go(.plugin(id)) }
+                else { model.go(.menu, edit: route.plugin) }
+            } label: {
+                Label(L10n.text("UI.panel.settings"), systemImage: "gearshape").padding(.horizontal, 7).frame(height: 25)
+                    .overlay(alignment: .topTrailing) {
+                        if model.updates.availableVersion != nil {
+                            Circle().fill(.red).frame(width: 6, height: 6).accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityHint(model.updates.availableVersion == nil ? "" : model.updates.actionTitle)
+            }.buttonStyle(QuietPress())
+        }.font(.system(size: 12)).foregroundStyle(.secondary)
+            .padding(.horizontal, 10).frame(height: Self.toolsHeight)
     }
 }
 

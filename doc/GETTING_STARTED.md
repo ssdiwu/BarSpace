@@ -113,12 +113,13 @@ BarSpace only receives what WeChat shares. It cannot recover omitted attachments
 
 Search for USB-C in Settings → Plugins → All. Enable Ports & Cables and choose View connections. You can also open Ports from a panel, the context menu or the expanded island. A persistent menu icon and clickable connection alerts are opt-in.
 
-**View port specifications and troubleshooting**　Select the row at the bottom to compare the USB-C ports on this Mac, including idle ports. The Apple link opens the [model’s specifications](PORT_SPECS.md) or a port guide for unlisted Macs. When a mixed layout lacks a reliable physical position, only the group ratings are shown.
+**View port specifications and troubleshooting**　Select the row at the bottom to compare the USB-C ports on this Mac, including ports with no reported signal. The title and toolbar stay visible while the reports scroll. Collapsing returns to your previous reading position. The Apple link opens the [model’s specifications](PORT_SPECS.md) or a port guide for unlisted Macs. When a mixed layout lacks a reliable physical position, only the group ratings are shown.
 
 If a USB 2 link and cable both report 480 Mb/s, verify that the port and device support USB 3, then compare a known USB 3 cable on the same port. If the cable reports a higher speed, try a direct connection first. Thunderbolt 5 normally provides 80 Gb/s in each direction. Its 120 Gb/s peak is a one-way display bandwidth boost.
 
 - **One end connected**　BarSpace looks for an electronic marking even before a device connects. Supported passive cable markings can report power and speed. If you see “Plug detected”, try connecting the other end. An unknown rating does not indicate a faulty cable.
 - **Find a port**　When the Mac reports a reliable location, the panel shows it under the port number. On a side with two front and rear USB-C ports, count from the hinge toward the trackpad. Expand available ports to find unused connectors. A missing location leaves the system number visible.
+- **No signal reported**　A cable with the far end disconnected can look like an empty port to macOS. Connect a device or power source to the other end, then wait for the panel to update or refresh it manually.
 - **USB speed**　A USB 3 hub can show a 10 Gb/s link and a separate 480 Mb/s USB 2 companion link. Do not add these rates. Link speed, cable rating and file throughput are distinct. If a precise rate is unavailable, the panel shows the known protocol.
 - **Reported and current speed**　A cable can report USB4 Gen 4, 80 Gb/s and 240 W while a phone uses a 480 Mb/s USB 2 link. A marking without a vendor can still supply consistent power and speed ratings. It does not establish Thunderbolt certification.
 - **Power and video**　The selected profile belongs to the port. Battery monitoring supplies the Mac’s PD limit and actual input separately. USB 2 remains available when all four high-speed lanes carry video.

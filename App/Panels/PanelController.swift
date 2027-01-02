@@ -16,6 +16,8 @@ private final class DetailPanel: NSPanel {
     private let model: AppModel
     private var window: DetailPanel?
     private let size = PanelSize()
+    private var installation = 0
+    private var pendingCableResize: Task<Void, Never>?
     private var local: Any?
     private var global: Any?
     private var focus: NSObjectProtocol?
@@ -45,6 +47,9 @@ private final class DetailPanel: NSPanel {
     }
 
     private func assemble(_ route: PanelRoute, anchor: MenuAnchor) -> NSPanel {
+        installation &+= 1
+        pendingCableResize?.cancel()
+        pendingCableResize = nil
         let panel = window ?? makePanel()
         window = panel
         origin = anchor
@@ -77,11 +82,26 @@ private final class DetailPanel: NSPanel {
     }
 
     private func installStandardPanel(_ route: PanelRoute, in panel: DetailPanel) {
+        let installed = installation
         var initialHeight: CGFloat?
         var measuring = true
         let body = PanelView(model: model, size: size, route: route, navigation: panel.navigation) { [weak self] value in
-            guard self?.model.panel == route else { return }
-            if measuring { initialHeight = value } else { self?.resize(value) }
+            guard self?.installation == installed, self?.model.panel == route else { return }
+            if measuring {
+                initialHeight = value
+            } else if route == .detail(.cables) {
+                // AppKit can synchronously lay out the hosting view during
+                // setFrame. Leave SwiftUI's measurement pass before resizing.
+                self?.pendingCableResize?.cancel()
+                self?.pendingCableResize = Task { @MainActor [weak self] in
+                    guard !Task.isCancelled, let self, self.installation == installed,
+                          self.model.panel == route else { return }
+                    self.pendingCableResize = nil
+                    self.resize(value)
+                }
+            } else {
+                self?.resize(value)
+            }
         }
         // Measure the real content before ordering the window in. Its geometry
         // callback reports the unconstrained height inside the scroll view.
@@ -112,7 +132,10 @@ private final class DetailPanel: NSPanel {
 
     private func resize(_ value: CGFloat) {
         guard let panel = window, let origin, value > 20, value.isFinite else { return }
-        let result = PopoverPlacement(anchor: origin.column, panel: .init(width: 400, height: value),
+        // Retain the intrinsic height for scrolling. Bound only the cable
+        // window, including on a screen change or a new plug while open.
+        let viewport = model.panel == .detail(.cables) ? min(value, 560) : value
+        let result = PopoverPlacement(anchor: origin.column, panel: .init(width: 400, height: viewport),
                                       visible: origin.screen.visibleFrame)
         let pointer = origin.pointsToItem ? result.arrowX : nil
         if size.tip != pointer { size.tip = pointer }
@@ -128,6 +151,9 @@ private final class DetailPanel: NSPanel {
     }
 
     func close() {
+        installation &+= 1
+        pendingCableResize?.cancel()
+        pendingCableResize = nil
         guard let panel = window else { return }
         if let local { NSEvent.removeMonitor(local); self.local = nil }
         if let global { NSEvent.removeMonitor(global); self.global = nil }

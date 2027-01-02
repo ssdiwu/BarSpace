@@ -53,6 +53,14 @@ private func cableContactChanged(_ ref: UnsafeMutableRawPointer?, _: io_service_
         self.reader = read
     }
 
+    #if BARSPACE_NATIVE_TESTS
+    func setPreview(_ fixture: [CablePort]) {
+        precondition(!enabled && job == nil)
+        ports = fixture
+        monitoring = true
+    }
+    #endif
+
     func configure(active: Bool, notify: ((IslandNotice) -> Void)?, opening: Bool = false) {
         let newSubscription = delivery == nil && notify != nil
         if newSubscription { baseline = nil }

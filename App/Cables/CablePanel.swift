@@ -46,7 +46,7 @@ extension CablePort {
 
 struct CablePanel: View {
     let model: AppModel
-    @Binding var inspecting: Bool
+    @State private var inspecting = false
     private var monitor: CableMonitor { model.cables }
     private var connected: [CablePort] { monitor.ports.filter(\.detected) }
 
