@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.7 (5) Daily</title>
+            <pubDate>Sat, 02 Jan 2027 18:36:30 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>35</sparkle:version>
+            <sparkle:shortVersionString>0.1.7 (5) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.7 (5) 每日版 · 全局 35&lt;br&gt;修复「接口与线材」展开规格时面板过长、底部留白和收起后内容错位的问题。标题和工具栏固定，只有正文滚动。收起后回到原来的阅读位置。&lt;br&gt;只插一端时，有些线材和空口向 Mac 提供的信号相同。现在即使其他接口正在使用，也会提示接上另一端后再查看。可以读取的单端线材标记仍会显示。&lt;br&gt;&lt;br&gt;BarSpace 0.1.7 (5) Daily · Build 35&lt;br&gt;Ports &amp;amp; Cables keeps the title and toolbar in place, limits panel height and restores your scroll position when you collapse specifications.&lt;br&gt;Some single-ended cables look like empty ports to macOS. The panel explains this even when a neighboring port is active. Available cable ratings still appear.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.7-daily.35/BarSpace-0.1.7-daily.35.dmg" length="12291386" type="application/octet-stream" sparkle:edSignature="zr1/TqjQe2kG288ZlOU7HvvKpuU6rJyKnrqwwL1FUR86OfiUe4SOr0ogc2JcWQUHkAbjaMeArPYmdoMvhsn9DA=="></enclosure>
+        </item>
+    <item>
             <title>0.1.7 (4) Daily</title>
             <pubDate>Sat, 02 Jan 2027 17:47:03 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -45,6 +55,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Mjp29i3MqHrA5Q5wwiiyegqY4kE8vk8ng3OkPhCvysp0ZSNw6hvP3cNiKi39VBJKYVRh7mSwDFZIPVQPaT2PBg==
-length: 7973
+edSignature: KECHRVVrTzPknLjzmGzbjO/b1gT5nQ9ii5W9h5cp4Dg6wuD9bqWsPuSFZA7do5QrDbR4ohlBKuGEhAh2+KtIDw==
+length: 9564
 -->
