@@ -763,3 +763,92 @@ extension CableNativeTests {
         print("PORT-DELAYED frame sequence complete", clip.bounds)
     }
 }
+
+extension CableNativeTests {
+    @Test func allocationDoesNotFollowCableOrPreviousDevice() async throws {
+        var connected = inspectionPorts()[1]
+        let allowance: USBPowerAllocation = try #require(USBPowerAllocation(milliamps: 2400))
+        connected.devicePower = allowance
+        let source = OSAllocatedUnfairLock(initialState: connected)
+        let monitor = CableMonitor(observe: false) { [source.withLock { $0 }] }
+        monitor.configure(active: true, notify: nil)
+        defer { monitor.configure(active: false, notify: nil) }
+        try await settle(monitor)
+        let original = try #require(monitor.ports.first)
+        #expect(original.devicePower?.summary == "5 V × 2.4 A = 12 W")
+        #expect(original.ratingText == "480 Mb/s · 100 W" && original.selected == nil)
+        source.withLock { $0.devicePower = nil }
+        monitor.refresh()
+        try await settle(monitor)
+        let refreshed = try #require(monitor.ports.first)
+        #expect(refreshed.devicePower == nil && refreshed.ratingText == original.ratingText)
+        source.withLock {
+            $0 = CablePort(id: 3, connected: true)
+            $0.usb2 = true
+            $0.usbMbps = 480
+            $0.devicePower = USBPowerAllocation(milliamps: 2400)
+        }
+        monitor.refresh()
+        try await settle(monitor)
+        let moved = try #require(monitor.ports.first)
+        #expect(moved.id == 3 && moved.ratingText == L10n.text("Cable.unknown"))
+        #expect(moved.devicePower?.milliwatts == 12000 && moved.usbMbps == 480)
+        source.withLock { $0 = CablePort(id: 3, connected: false) }
+        monitor.refresh()
+        try await settle(monitor)
+        #expect(monitor.ports.first?.devicePower == nil)
+        monitor.configure(active: false, notify: nil)
+        #expect(monitor.ports.isEmpty)
+    }
+
+    @Test func allocationAndRatingAreSeparateInCardAndSpecifications() async throws {
+        _ = NSApplication.shared
+        var marked = inspectionPorts()[1]
+        let allowance: USBPowerAllocation = try #require(USBPowerAllocation(milliamps: 2400))
+        marked.devicePower = allowance
+        var phone = CablePort(id: 3, connected: true)
+        phone.location = .right
+        phone.usb2 = true
+        phone.usbMbps = 480
+        phone.devicePower = marked.devicePower
+        var both = marked
+        let contract: AdapterContract = try #require(AdapterContract(millivolts: 20000, milliamps: 4500))
+        both.selected = contract
+        let notebook = CableHost(identifier: "Mac17,9")
+        for (name, port) in [("Rated", marked), ("Unknown", phone), ("Both", both)] {
+            let card = CableReport(port: port, placement: port.positionLabel(in: [port], compact: true))
+            let report = CableSpecifications(host: notebook, ports: [port])
+            for (suffix, body) in [("Card", AnyView(card)), ("Detail", AnyView(report))] {
+                let view = body.frame(width: 364).padding(18)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .environment(\.accessibilityEnabled, true)
+                let host = NSHostingView(rootView: view)
+                let size = host.fittingSize
+                #expect(size.width <= 401 && size.height < 540 && size.height > 100)
+                let bounds = CGRect(x: 0, y: 0, width: 400, height: ceil(size.height))
+                let window = NSWindow(contentRect: bounds, styleMask: .borderless,
+                                      backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                defer { window.contentView = nil; window.close() }
+                host.sizingOptions = []
+                window.contentView = host
+                host.frame = bounds
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(60))
+                func nodes(_ node: AnyObject, depth: Int = 0) -> [AnyObject] {
+                    guard depth < 12 else { return [] }
+                    return [node] + (node.accessibilityChildren?() ?? [])
+                        .flatMap { nodes($0 as AnyObject, depth: depth + 1) }
+                }
+                let label = L10n.text("Cable.allocation") + " 5 V × 2.4 A = 12 W"
+                let rows = nodes(host).filter { $0.accessibilityLabel?() == label }
+                #expect(rows.count == 1)
+                #expect(!window.isVisible)
+                for dark in [false, true] {
+                    _ = try await NativeLayoutTests().draw(view, as: "Allocation" + name + suffix + (dark ? "Dark" : "Light"),
+                                                            size: bounds.size, dark: dark)
+                }
+            }
+        }
+    }
+}

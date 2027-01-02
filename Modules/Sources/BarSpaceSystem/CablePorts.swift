@@ -2,6 +2,25 @@ import Foundation
 import IOKit
 import BarSpaceCore
 
+/// Apple's UsbPowerSinkAllocation is an allowance on the 5 V USB bus.
+/// It is independent of PD contracts, live measurements and cable ratings.
+public struct USBPowerAllocation: Equatable, Sendable {
+    public let milliamps: Int
+    public var milliwatts: Int { milliamps * 5 }
+
+    public init?(milliamps: Int) {
+        guard (0...5000).contains(milliamps) else { return nil }
+        self.milliamps = milliamps
+    }
+
+    private func units(_ milli: Int) -> String {
+        (Decimal(milli) / 1000).formatted(.number.precision(.fractionLength(0...3)))
+    }
+    public var profile: String { "5 V × " + units(milliamps) + " A" }
+    public var power: String { units(milliwatts) + " W" }
+    public var summary: String { profile + " = " + power }
+}
+
 /// One *physical* connector. Do not combine a device's PD identity (SOP)
 /// with either cable plug (SOP' / SOP'') or with another port's contract.
 public struct CablePort: Equatable, Sendable, Identifiable {
@@ -16,6 +35,7 @@ public struct CablePort: Equatable, Sendable, Identifiable {
     public var identity: CableIdentity?
     public var profiles: [AdapterContract] = []
     public var selected: AdapterContract?
+    public var devicePower: USBPowerAllocation?
     /// The controller may publish SOP′ before there is a partner or data link.
     fileprivate var contact = false
     fileprivate var partner = false
@@ -66,9 +86,13 @@ public enum CablePorts {
             if fast { fastRate = speed } else { slowRate = speed }
         }
 
-        func permitsFallback(for port: CablePort) -> Bool {
-            port.connected && !port.fabric && port.usbMbps == nil &&
+        func permitsDevice(for port: CablePort) -> Bool {
+            port.connected && !port.fabric && (port.usb3 || port.usb2) &&
                 !repeated.contains(port.usb3 ? .usb3 : .usb2)
+        }
+
+        func permitsFallback(for port: CablePort) -> Bool {
+            permitsDevice(for: port) && port.usbMbps == nil
         }
 
         func resolve(_ port: inout CablePort) {
@@ -97,7 +121,7 @@ public enum CablePorts {
         var result: [Int: CablePort] = [:]
         var ambiguous = Set<Int>()
         var seen = Set<UInt64>()
-        var devices: [Int: USBDevice] = [:]
+        var devices: [Int: (stamp: Attachment, match: HostMatch, path: String?)] = [:]
         for name in ["IOPort", "AppleHPMInterfaceType10", "AppleHPMInterfaceType11",
                      "AppleHPMInterfaceType12", "AppleHPMInterfaceType18",
                      "AppleTCControllerType10", "AppleTCControllerType11"] {
@@ -110,6 +134,7 @@ public enum CablePorts {
                 guard IORegistryEntryGetRegistryEntryID(service, &key) == KERN_SUCCESS,
                       seen.insert(key).inserted else { return }
                 guard result[id] == nil else { ambiguous.insert(id); return }
+                let stamp = Attachment(registryID: key, changes: number(property(service, "Plug Event Count")))
                 var port = CablePort(id: id, connected: connected)
                 port.location = physicalLocation(of: service, id: id)
                 if connected {
@@ -122,6 +147,7 @@ public enum CablePorts {
                 var sources = Sources()
                 var slowDevice: USBDevice?
                 var fastDevice: USBDevice?
+                var hostLinks = Set<Sources.Kind>()
                 // Traverse even before ConnectionActive. The persistent CC
                 // service by itself is not evidence of an inserted plug.
                 children(service, port: id, depth: 3) { child in
@@ -158,12 +184,18 @@ public enum CablePorts {
                         guard fast || matches(child, "IOPortTransportStateUSB2"),
                               property(child, "Active") as? Bool == true else { return }
                         sources.recordUSB(fast: fast, description: property(child, "DataRateDescription") as? String)
+                        if property(child, "DataRoleDescription") as? String == "Host" {
+                            hostLinks.insert(fast ? .usb3 : .usb2)
+                        }
                         if fast { fastDevice = USBDevice(child) } else { slowDevice = USBDevice(child) }
                     }
                 }
                 sources.resolve(&port)
-                if sources.permitsFallback(for: port) {
-                    devices[id] = port.usb3 ? fastDevice : slowDevice
+                // A known data rate does not tell us the device's power allocation.
+                if let match = HostMatch(port: port, sources: sources,
+                    target: port.usb3 ? fastDevice : slowDevice,
+                    isHost: hostLinks.contains(port.usb3 ? .usb3 : .usb2)) {
+                    devices[id] = (stamp, match, nil)
                 }
                 result[id] = port
             }
@@ -171,16 +203,26 @@ public enum CablePorts {
         guard !result.isEmpty, ambiguous.isEmpty else { throw Failure.unavailable }
         try Task.checkCancellation()
         if !devices.isEmpty {
-            var observed: [Int: [Int]] = [:]
             each("IOUSBHostDevice") { service in
                 guard let device = USBDevice(service, host: true),
-                      let id = physicalPort(of: service),
-                      devices[id] == device else { return }
-                observed[id, default: []].append(number(property(service, "Device Speed")) ?? -1)
+                      devices.values.contains(where: { $0.match.target == device }),
+                      let path = directPortPath(of: service), let id = portNumber(path: path),
+                      let expected = devices[id], expected.match.target == device else { return }
+                devices[id]?.match.record(device, on: id,
+                    speedCode: number(property(service, "Device Speed")),
+                    deviceClass: number(property(service, "bDeviceClass")),
+                    allocation: property(service, "UsbPowerSinkAllocation"),
+                    capability: property(service, "UsbPowerSinkCapability"),
+                    linkBits: number(property(service, "UsbLinkSpeed")))
+                devices[id]?.path = path
             }
-            for (id, codes) in observed {
-                guard let port = result[id], !port.fabric else { continue }
-                result[id]?.usbMbps = associatedSpeed(for: port, on: id, codes: codes)
+            // Recheck after *all* devices have been enumerated. Another
+            // connector may have changed while reading a neighboring one.
+            for (id, (stamp, match, path)) in devices {
+                guard let path, var port = result[id],
+                      stamp.isCurrent(at: path, port: id) else { continue }
+                match.apply(to: &port)
+                result[id] = port
             }
         }
         return result.values.sorted { $0.id < $1.id }
@@ -220,20 +262,44 @@ public enum CablePorts {
         return nil
     }
 
-    // IDs alone identify a model, not a particular device. Only accept a direct
-    // upstream host link with the matching physical port path. Never descend
-    // through a hub or infer a port from the order of enumeration.
-    private static func physicalPort(of device: io_service_t) -> Int? {
+    // Resolve the full IOService path, not just the number at the end.
+    // A reconnect can reuse the same registry port, VID and PID.
+    struct Attachment: Equatable {
+        let registryID: UInt64
+        let changes: Int?
+
+        func isCurrent(at path: String, port: Int) -> Bool {
+            let node = IORegistryEntryFromPath(kIOMainPortDefault, path)
+            guard node != 0 else { return false }
+            defer { IOObjectRelease(node) }
+            var id: UInt64 = 0
+            guard IORegistryEntryGetRegistryEntryID(node, &id) == KERN_SUCCESS,
+                  number(property(node, "PortNumber")) == port,
+                  property(node, "ConnectionActive") as? Bool == true else { return false }
+            return self == Attachment(registryID: id, changes: number(property(node, "Plug Event Count")))
+        }
+    }
+
+    // A downstream hub port can also publish UsbIOPort. Do not accept a
+    // candidate path until the ancestors rule out an intervening USB device.
+    private static func directPortPath(of device: io_service_t) -> String? {
         var parent: io_registry_entry_t = 0
         guard IORegistryEntryGetParentEntry(device, kIOServicePlane, &parent) == KERN_SUCCESS else { return nil }
         defer { IOObjectRelease(parent) }
-        for _ in 0..<10 {
+        var path: String?
+        for _ in 0..<16 {
             guard !matches(parent, "IOUSBHostDevice") else { return nil }
-            if let path = property(parent, "UsbIOPort") as? String {
-                return portNumber(path: path)
+            if let value = property(parent, "UsbIOPort") as? String {
+                guard path == nil || path == value else { return nil }
+                path = value
+            }
+            // A failed parent lookup can hide a hub. Only a positively
+            // identified host controller completes the direct path.
+            if matches(parent, "AppleUSBHostController") || matches(parent, "IOUSBHostController") {
+                return path
             }
             var next: io_registry_entry_t = 0
-            guard IORegistryEntryGetParentEntry(parent, kIOServicePlane, &next) == KERN_SUCCESS else { break }
+            guard IORegistryEntryGetParentEntry(parent, kIOServicePlane, &next) == KERN_SUCCESS else { return nil }
             IOObjectRelease(parent)
             parent = next
         }
@@ -336,16 +402,101 @@ public enum CablePorts {
         }
     }
 
-    private struct USBDevice: Hashable {
+    struct USBDevice: Equatable {
         let vendor: Int
         let product: Int
+
+        init?(vendor: Int, product: Int) {
+            guard (1...65535).contains(vendor), (0...65535).contains(product) else { return nil }
+            self.vendor = vendor
+            self.product = product
+        }
+
         init?(_ entry: io_registry_entry_t, host: Bool = false) {
             guard let vid = number(property(entry, host ? "idVendor" : "Vendor ID")),
-                  let pid = number(property(entry, host ? "idProduct" : "Product ID")),
-                  (1...65535).contains(vid), (0...65535).contains(pid) else { return nil }
-            vendor = vid
-            product = pid
+                  let pid = number(property(entry, host ? "idProduct" : "Product ID")) else { return nil }
+            self.init(vendor: vid, product: pid)
         }
+    }
+
+    // Exists only during one read. Physical path and primary link identity
+    // must both match. Two matches invalidate the sample in either order.
+    struct HostMatch {
+        let target: USBDevice
+        private let portID: Int
+        private let needsSpeed: Bool
+        private let allowsPower: Bool
+        private var count = 0
+        private var speed: Int?
+        private var linkBits: Int?
+        private var power: USBPowerAllocation?
+
+        init?(port: CablePort, sources: Sources, target: USBDevice?, isHost: Bool) {
+            guard let target, sources.permitsDevice(for: port) else { return nil }
+            needsSpeed = sources.permitsFallback(for: port)
+            allowsPower = isHost && sources.contact != false
+            guard needsSpeed || allowsPower else { return nil }
+            self.target = target
+            portID = port.id
+        }
+
+        mutating func record(_ device: USBDevice, on id: Int, speedCode: Int?, deviceClass: Int?,
+                             allocation: Any?, capability: Any?, linkBits: Int? = nil) {
+            guard id == portID, device == target else { return }
+            count += 1
+            guard count == 1 else { return }
+            speed = speedCode
+            self.linkBits = linkBits
+            // The hub's budget cannot be assigned to its downstream devices.
+            guard allowsPower, let deviceClass, (0...255).contains(deviceClass), deviceClass != 9,
+                  let value = CablePorts.current(allocation) else { return }
+            if let capability {
+                guard let limit = CablePorts.current(capability), value <= limit else { return }
+            }
+            power = USBPowerAllocation(milliamps: value)
+        }
+
+        func apply(to port: inout CablePort) {
+            guard port.id == portID else { return }
+            port.devicePower = nil
+            guard count == 1, port.connected, !port.fabric, port.usb2 || port.usb3 else { return }
+            // Reject contradictory device evidence before using either field.
+            // A rate already reported by the port remains authoritative.
+            guard compatible(with: port) else { return }
+            if needsSpeed, port.usbMbps == nil, let speed {
+                port.usbMbps = associatedSpeed(for: port, on: portID, codes: [speed])
+            }
+            port.devicePower = power
+        }
+
+        private func compatible(with port: CablePort) -> Bool {
+            var rate = port.usbMbps
+            if let linkBits, linkBits > 0 {
+                let hostRate = Double(linkBits) / 1_000_000
+                guard (hostRate > 480) == port.usb3 else { return false }
+                if let rate, rate != hostRate { return false }
+                rate = hostRate
+            }
+            // Device Speed is a class code, not USBSpeed or bits per second.
+            // SuperSpeedPlus alone cannot distinguish 10 from 20 Gb/s.
+            guard let speed, (0...5).contains(speed) else { return true }
+            guard (speed >= 3) == port.usb3 else { return false }
+            guard let mbps = rate else { return true }
+            switch speed {
+            case 0: return mbps == 1.5
+            case 1: return mbps == 12
+            case 2: return mbps == 480
+            case 3: return mbps == 5000
+            case 4: return mbps == 10000 || mbps == 20000
+            default: return mbps == 20000
+            }
+        }
+    }
+
+    private static func current(_ raw: Any?) -> Int? {
+        guard !(raw is NSDecimalNumber), let value = number(raw),
+              (0...5000).contains(value) else { return nil }
+        return value
     }
 
     private static func number(_ value: Any?) -> Int? {

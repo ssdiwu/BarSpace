@@ -124,6 +124,27 @@ extension CablePort {
     }
 }
 
+/// A USB host budget is never a measurement or a cable rating.
+struct DevicePowerRow: View {
+    let allocation: USBPowerAllocation
+    var showsPowerAbove = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(L10n.text(showsPowerAbove ? "Cable.toDevice" : "Cable.allocation"))
+                .foregroundStyle(.secondary).layoutPriority(1)
+            Spacer(minLength: 2)
+            Text(showsPowerAbove ? allocation.profile : allocation.summary)
+                .monospacedDigit().multilineTextAlignment(.trailing)
+        }
+        .font(.callout)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.text("Cable.allocation") + " " + allocation.summary)
+        .accessibilityHint(L10n.text("Cable.allocationHint"))
+    }
+}
+
 struct CableReport: View {
     let port: CablePort
     var placement: String? = nil
@@ -153,14 +174,27 @@ struct CableReport: View {
             }
             if !port.awaitingPeer {
                 HStack(alignment: .top, spacing: 4) {
-                    metric("Cable.selected",
-                           port.selected?.power ?? "—", color: .green)
+                    if port.selected == nil, let allocation = port.devicePower {
+                        metric("Cable.allocation", allocation.power, color: .green)
+                            .accessibilityHidden(true) // Announced with voltage and current in DevicePowerRow.
+                    } else {
+                        metric("Cable.selected", port.selected?.power ?? "—", color: .green)
+                    }
                     metric(port.usb2 && !port.usb3 && !port.fabric && port.usbMbps != nil
                         ? "Cable.usb2Now" : "Cable.usb", usb, color: .cyan)
                     metric("Cable.video", port.displayMbps.map { port.cableRate(Double($0)) } ?? (port.display ? "DP" : "—"), color: .blue)
                 }
                 if let profile = port.selected {
                     line("Cable.power", profile.profile)
+                }
+                if let allocation = port.devicePower {
+                    VStack(alignment: .leading, spacing: 4) {
+                        DevicePowerRow(allocation: allocation, showsPowerAbove: port.selected == nil)
+                        Text(L10n.text("Cable.allocationHint"))
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityHidden(true)
+                    }
                 }
                 if let companion = port.compatibilityMbps {
                     line("Cable.companion", port.cableRate(companion))

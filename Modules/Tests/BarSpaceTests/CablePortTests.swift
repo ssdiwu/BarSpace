@@ -306,3 +306,153 @@ extension CablePortTests {
         #expect(p.identity?.megabitsPerSecond == 80000 && p.selected == nil)
     }
 }
+
+extension CablePortTests {
+    @Test func powerBudgetValidatesMilliampFields() throws {
+        let device = try #require(CablePorts.USBDevice(vendor: 7, product: 9))
+        func power(_ value: Any?, cap: Any? = nil) throws -> USBPowerAllocation? {
+            var port = CablePort(id: 3, connected: true)
+            port.usb2 = true
+            port.usbMbps = 480
+            var host = try #require(CablePorts.HostMatch(port: port, sources: .init(), target: device, isHost: true))
+            host.record(device, on: 3, speedCode: 2, deviceClass: 0, allocation: value, capability: cap)
+            host.apply(to: &port)
+            return port.devicePower
+        }
+        for (mA, mW, label) in [(0, 0, "5 V × 0 A = 0 W"), (1, 5, "5 V × 0.001 A = 0.005 W"),
+                               (900, 4500, "5 V × 0.9 A = 4.5 W"), (2400, 12000, "5 V × 2.4 A = 12 W"),
+                               (5000, 25000, "5 V × 5 A = 25 W")] {
+            let result = try #require(try power(mA, cap: mA))
+            #expect(result.milliwatts == mW && result.summary == label)
+        }
+        #expect(try power(2400)?.milliamps == 2400)
+        #expect(try power(nil, cap: 2400) == nil)
+        #expect(try power(2400, cap: 900) == nil)
+        let invalid: [Any] = [false, true, -1, 5001, Int.max, 1.25, Double.infinity, Double.nan,
+                              "2400", NSNull(), NSDecimalNumber(string: "2400.000000000000000001")]
+        for raw in invalid {
+            #expect(try power(raw) == nil)
+            #expect(try power(0, cap: raw) == nil)
+        }
+    }
+
+    @Test func deviceBudgetRequiresOneDirectMatchOnTheActivePort() throws {
+        let phone = try #require(CablePorts.USBDevice(vendor: 7, product: 9))
+        let other = try #require(CablePorts.USBDevice(vendor: 7, product: 10))
+        var p = CablePort(id: 3, connected: true)
+        var sources = CablePorts.Sources()
+        sources.recordUSB(fast: false, description: "480 Mbps (High Speed)")
+        sources.resolve(&p)
+        #expect(!sources.permitsFallback(for: p))
+        p.identity = CableIdentity.decode(sopPrime: [0x18001111, 0, 0, 0x84040])
+        p.selected = AdapterContract(millivolts: 20000, milliamps: 4500)
+        var host = try #require(CablePorts.HostMatch(port: p, sources: sources, target: phone, isHost: true))
+        host.record(phone, on: 2, speedCode: 2, deviceClass: 0, allocation: 900, capability: nil)
+        host.record(other, on: 3, speedCode: 2, deviceClass: 0, allocation: 1000, capability: nil)
+        host.apply(to: &p)
+        #expect(p.devicePower == nil)
+        host.record(phone, on: 3, speedCode: 2, deviceClass: 0, allocation: 2400, capability: 3000)
+        host.apply(to: &p)
+        #expect(p.devicePower?.milliwatts == 12000 && p.usbMbps == 480)
+        #expect(p.selected?.watts == 90 && p.identity?.milliwatts == 100000)
+        var unplugged = CablePort(id: 3, connected: false)
+        host.apply(to: &unplugged)
+        #expect(unplugged.devicePower == nil)
+        host.record(phone, on: 3, speedCode: 2, deviceClass: 0, allocation: nil, capability: nil)
+        host.apply(to: &p)
+        #expect(p.devicePower == nil && p.usbMbps == 480)
+        for kind: Int? in [nil, 9, -1, 256] {
+            var hub = try #require(CablePorts.HostMatch(port: p, sources: sources, target: phone, isHost: true))
+            hub.record(phone, on: 3, speedCode: 2, deviceClass: kind, allocation: 900, capability: nil)
+            hub.apply(to: &p)
+            #expect(p.devicePower == nil)
+        }
+        #expect(CablePorts.HostMatch(port: p, sources: sources, target: phone, isHost: false) == nil)
+        #expect(CablePorts.HostMatch(port: p, sources: sources, target: nil, isHost: true) == nil)
+        sources.contact = false
+        #expect(CablePorts.HostMatch(port: p, sources: sources, target: phone, isHost: true) == nil)
+        sources.contact = true
+        sources.recordUSB(fast: false, description: "480 Mbps")
+        #expect(CablePorts.HostMatch(port: p, sources: sources, target: phone, isHost: true) == nil)
+    }
+
+    @Test func deviceBudgetPreservesIndependentSpeedFallback() throws {
+        var port = CablePort(id: 1, connected: true)
+        var sources = CablePorts.Sources()
+        let primary = try #require(CablePorts.USBDevice(vendor: 7, product: 9))
+        let slow = try #require(CablePorts.USBDevice(vendor: 7, product: 11))
+        sources.recordUSB(fast: true, description: nil)
+        sources.recordUSB(fast: false, description: "480 Mbps")
+        sources.resolve(&port)
+        var host = try #require(CablePorts.HostMatch(port: port, sources: sources, target: primary, isHost: true))
+        host.record(slow, on: 1, speedCode: 2, deviceClass: 0, allocation: 2400, capability: nil)
+        host.record(primary, on: 1, speedCode: 3, deviceClass: 0, allocation: 900, capability: nil)
+        host.apply(to: &port)
+        #expect(port.usbMbps == 5000 && port.compatibilityMbps == 480)
+        #expect(port.devicePower?.milliwatts == 4500)
+        port.fabric = true
+        #expect(CablePorts.HostMatch(port: port, sources: sources, target: primary, isHost: true) == nil)
+    }
+}
+
+extension CablePortTests {
+    @Test func conflictingDeviceSpeedCannotSupplyABudget() throws {
+        let target = try #require(CablePorts.USBDevice(vendor: 7, product: 9))
+        for (fast, rate, code, accepted): (Bool, Double, Int?, Bool) in [
+            (false, 480, 3, false), (false, 480, 1, false), (false, 480, 2, true),
+            (false, 480, nil, true), (true, 10000, 2, false), (true, 10000, 3, false),
+            (true, 10000, 4, true), (true, 20000, 4, true), (true, 5000, 4, false)
+        ] {
+            var port = CablePort(id: 3, connected: true)
+            port.usb2 = true
+            port.usb3 = fast
+            port.usbMbps = rate
+            var host = try #require(CablePorts.HostMatch(port: port, sources: .init(), target: target, isHost: true))
+            host.record(target, on: 3, speedCode: code, deviceClass: 0, allocation: 2400, capability: 2400)
+            host.apply(to: &port)
+            #expect((port.devicePower != nil) == accepted)
+            #expect(port.usbMbps == rate)
+        }
+    }
+}
+
+extension CablePortTests {
+    @Test func simultaneousPhonesKeepTheirOwnBudget() throws {
+        let device = try #require(CablePorts.USBDevice(vendor: 7, product: 9))
+        for reversed in [true, false] {
+            for id in [2, 3] {
+                var p = CablePort(id: id, connected: true)
+                p.usb2 = true
+                p.usbMbps = 480
+                var host = try #require(CablePorts.HostMatch(port: p, sources: .init(), target: device, isHost: true))
+                for source in (reversed ? [2, 3] : [3, 2]) {
+                    host.record(device, on: source, speedCode: 2, deviceClass: 0, allocation: source == 2 ? 900 : 2400,
+                                capability: nil, linkBits: 480_000_000)
+                }
+                host.apply(to: &p)
+                #expect(p.devicePower?.milliamps == (id == 2 ? 900 : 2400))
+                var mismatch = try #require(CablePorts.HostMatch(port: p, sources: .init(), target: device, isHost: true))
+                mismatch.record(device, on: id, speedCode: nil, deviceClass: 0, allocation: 900, capability: nil, linkBits: 5_000_000_000)
+                mismatch.apply(to: &p)
+                #expect(p.devicePower == nil && p.usbMbps == 480)
+            }
+        }
+        let stamp = CablePorts.Attachment(registryID: 42, changes: 15)
+        #expect(stamp != CablePorts.Attachment(registryID: 20, changes: 15))
+        #expect(stamp != CablePorts.Attachment(registryID: 42, changes: 16))
+    }
+}
+
+extension CablePortTests {
+    @Test func inconsistentHostFieldsCannotFillAnUnknownRateOrPower() throws {
+        let device = try #require(CablePorts.USBDevice(vendor: 7, product: 9))
+        for (code, bits) in [(3, 480_000_000), (4, 5_000_000_000), (3, 10_000_000_000)] {
+            var port = CablePort(id: 2, connected: true)
+            port.usb3 = true
+            var host = try #require(CablePorts.HostMatch(port: port, sources: .init(), target: device, isHost: true))
+            host.record(device, on: 2, speedCode: code, deviceClass: 0, allocation: 2400, capability: 2400, linkBits: bits)
+            host.apply(to: &port)
+            #expect(port.usbMbps == nil && port.devicePower == nil)
+        }
+    }
+}

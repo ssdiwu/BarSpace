@@ -1,5 +1,12 @@
 # BarSpace · 栏间
 
+## 0.1.7 (6) Daily · 每日版 · 36
+
+- [接口与线材](doc/GETTING_STARTED-zh.md#cables)在连接卡片和展开的规格里显示 Mac 分配给直连 USB 设备的电压、电流和功率。5 V × 2.4 A 对应 12 W 分配额度，实际功率可能不同。
+- 线材标称、供电档位与整机输入保持独立。没有电子标记时仍可查看系统提供的分配值。切换接口或连接信息冲突时，不借用其他端口的读数。
+
+[Ports & Cables](doc/GETTING_STARTED.md#cables) shows a directly connected device’s USB power budget in the connection card and expanded specifications. Cable ratings, negotiated input and actual power draw remain distinct. Ambiguous allocations are omitted.
+
 ## 0.1.7 (5) Daily · 每日版 · 35
 
 - 修正「接口与线材」展开规格区域时面板拉长、底部留白和收起后内容错位的问题。标题和工具栏保持可见，收起后恢复展开前的阅读位置。

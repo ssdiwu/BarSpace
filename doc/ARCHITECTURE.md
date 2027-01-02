@@ -120,6 +120,8 @@
 
 [CablePorts](../Modules/Sources/BarSpaceSystem/CablePorts.swift) 以 IOKit 端口子树为范围，按需读取字段。活动 USB 2 和 USB 3 节点分别解析 DataRateDescription。缺少可信数值时，设备速度回退需上游端口路径与设备标识共同匹配。机身位置从该端口上级节点的 port-location 取得，须同时验证 port-type 和 port-number。仅将 SOP′ 字传入 [CableIdentity](../Modules/Sources/BarSpaceCore/CableIdentity.swift)。整机读数沿用电池采样，不按档位数值猜测供电口。[CableMonitor](../App/Cables/CableMonitor.swift) 在主队列接收设备匹配与移除事件，合并后异步读取，失效结果不回写。旧版偏好把新插件作为顶层字段保留。
 
+设备分配沿用同一轮 USB 快照。即使已有速率，也按主链路的厂商和产品编号、物理端口完整路径与注册表对象匹配直连设备，排除下挂设备、重复项、明确的速率冲突与连接变动。按 macOS SDK 的 IOUSBHostFamilyDefinitions.h，UsbPowerSinkAllocation 为 USB 5 V 总线分配的 mA。UsbPowerSinkCapability 仅用于检查上限，不能补填分配。保留 0 和毫安精度，独立于电源输入、PD 档位和线材标称。不向设备发请求，不增加定时器。
+
 单端接线无须等待 ConnectionActive 成立即可读取标记。CC 服务常驻，需分清活动接触和节点存在。设备匹配、终止和 CC 状态变更触发合并刷新，CC 服务重建时更新订阅。仅在详情显示期间每三秒空闲复查，关闭、休眠和停用时按插件生命周期取消。接入提示只在有新增端口时触发。
 
 [CableInspector](../App/Cables/CableInspector.swift) 由原生详情页底部按钮展开。线材面板持有展开状态，沿用相同的端口快照，不另设计时器。首次需要时按 hw.model 在进程内匹配[规格表](PORT_SPECS.md)，仅在同一代 Mac mini 需要区分配置时读取芯片名。默认离线，Apple 链接只含语言与公开文章编号。端口分区、标称速率与当前主链路各自判定，不用 USB 2 兼容链路推断主链路。

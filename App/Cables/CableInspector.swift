@@ -274,6 +274,9 @@ struct CableSpecifications: View {
         }
         if port.detected {
             line(L10n.text("Cable.currentLink"), port.linkDescription)
+            if !port.awaitingPeer, let allocation = port.devicePower {
+                DevicePowerRow(allocation: allocation)
+            }
             line(L10n.text(port.identity?.vendorReported == false ? "Cable.reported" : "Cable.declared"),
                  port.ratingText)
             hint(port.advice(host: technology))

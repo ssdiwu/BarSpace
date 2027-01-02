@@ -92,3 +92,6 @@
 "Cable.hostConflict" = "The link conflicts with this port’s rating. Check the port position and reconnect before comparing cables.";
 "Cable.partial" = "The port count reported by macOS (%d) differs from Apple’s specification. Unlisted ports have unknown status.";
 "Cable.singleEnd" = "Some cables are invisible to the Mac until both ends are connected. Connect the other end and check again.";
+"Cable.allocation" = "USB allocation";
+"Cable.toDevice" = "Mac → device";
+"Cable.allocationHint" = "The Mac sets this USB power budget. Actual draw may vary.";
