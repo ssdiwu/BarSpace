@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.7 (4) Daily</title>
+            <pubDate>Sat, 02 Jan 2027 17:47:03 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>34</sparkle:version>
+            <sparkle:shortVersionString>0.1.7 (4) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.7 (4) 每日版 · 全局 34&lt;br&gt;打开「接口与线材」，点底部的「查看接口规格与排查建议」。展开后可查看空闲接口、Apple 标称上限、当前 USB 连接和线材标称。&lt;br&gt;涉及前后口或同侧两个口规格不同的机型，按可确认的位置分别显示。可直接打开 Apple 技术规格原文。&lt;br&gt;遇到慢速连接时，面板会提示核对设备、换口或换线对照。未读到协商速率时不会用标称值代替。&lt;br&gt;&lt;br&gt;BarSpace 0.1.7 (4) Daily · Build 34&lt;br&gt;Expand the last row in Ports &amp;amp; Cables to compare Apple port specifications with the current USB link and cable rating, including idle port positions.&lt;br&gt;Check model-specific Apple references and tips for choosing another port, connecting directly or comparing cables. Missing link rates stay unknown.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.7-daily.34/BarSpace-0.1.7-daily.34.dmg" length="12267736" type="application/octet-stream" sparkle:edSignature="qFn1Cp30VrJ6m1lMGnP4UtlroGZfuJbSQqe6ogUGfuwNQlH+nTFwpKKTPSg5cZJIetjbftaSe9w7s5vvkRCUDQ=="></enclosure>
+        </item>
+    <item>
             <title>0.1.7 (3) Daily</title>
             <pubDate>Sat, 02 Jan 2027 16:55:03 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -35,6 +45,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 7mYxjg2pGd6kCaEZ35d9d0BA6OsWRD8QxwANpYcg9mgm6YqAksU38NpkSkTJrmRQ8sCalorkGuLPUzo7n9UUAA==
-length: 6328
+edSignature: Mjp29i3MqHrA5Q5wwiiyegqY4kE8vk8ng3OkPhCvysp0ZSNw6hvP3cNiKi39VBJKYVRh7mSwDFZIPVQPaT2PBg==
+length: 7973
 -->
