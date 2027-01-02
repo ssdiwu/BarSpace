@@ -5,6 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>栏间</title>
         <sparkle:bundleIdentifier>app.barspace.mac</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.7 (6) Daily</title>
+            <pubDate>Sat, 02 Jan 2027 21:53:17 +0800</pubDate>
+            <sparkle:channel>daily</sparkle:channel>
+            <sparkle:version>36</sparkle:version>
+            <sparkle:shortVersionString>0.1.7 (6) Daily</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description>&lt;p&gt;栏间 0.1.7 (6) 每日版 · 全局 36&lt;br&gt;「接口与线材」新增设备供电分配，在当前连接和展开的接口规格中查看电压、电流和分配功率。例如 Mac 分配 5 V × 2.4 A，对应 12 W。实际充电功率会随设备状态变化。&lt;br&gt;线材标称上限、供电档位与整机输入各自显示。没有线材标记时也能查看可确认的分配值。&lt;br&gt;&lt;br&gt;BarSpace 0.1.7 (6) Daily · Build 36&lt;br&gt;Ports &amp;amp; Cables now shows the USB power budget allocated by your Mac to directly connected devices. A 5 V, 2.4 A allocation corresponds to 12 W. Actual draw may vary.&lt;br&gt;The budget remains separate from cable ratings and input profiles, even when no cable marker is available.&lt;/p&gt;</description>
+            <enclosure url="https://github.com/ssdiwu/BarSpace/releases/download/v0.1.7-daily.36/BarSpace-0.1.7-daily.36.dmg" length="12321261" type="application/octet-stream" sparkle:edSignature="ZtTVhtY3WDYxucxzJnFajd0Zry6qYrpQlwj1Knoyragmrb6wXMTElMZTCGcblILyb+ZsNKq2mgEEKLYVZf57CA=="></enclosure>
+        </item>
+    <item>
             <title>0.1.7 (5) Daily</title>
             <pubDate>Sat, 02 Jan 2027 18:36:30 +0800</pubDate>
             <sparkle:channel>daily</sparkle:channel>
@@ -55,6 +65,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: KECHRVVrTzPknLjzmGzbjO/b1gT5nQ9ii5W9h5cp4Dg6wuD9bqWsPuSFZA7do5QrDbR4ohlBKuGEhAh2+KtIDw==
-length: 9564
+edSignature: FgXfkJVFZsuDcXBaUonknm0+mzKmO8hDLya1p1N9oaPx0S7T9pE9dvVOwkdqvggC94kAJGzhbWsu4M/bTwIHDg==
+length: 11077
 -->
